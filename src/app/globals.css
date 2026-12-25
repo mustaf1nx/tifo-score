@@ -1,0 +1,28 @@
+@import "tailwindcss";
+
+:root {
+  --bg-primary: #0a0b0e;
+  --bg-card: #13161d;
+  --bg-elevated: #1b1f2a;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --accent-red: #da291c;
+  --accent-gold: #f5b700;
+}
+
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  background-color: var(--bg-primary);
+  color: #f4f6fa;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, "Helvetica Neue", Arial, sans-serif;
+  min-height: 100dvh;
+  overscroll-behavior-y: none;
+}
+
+/* Crisp QR rendering on retina phones */
+.qr-crisp {
+  image-rendering: pixelated;
+}

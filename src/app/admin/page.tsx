@@ -1,0 +1,1429 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  CheckCircle2,
+  Copy,
+  Crown,
+  Download,
+  History,
+  Lock,
+  LogOut,
+  Plus,
+  QrCode,
+  RefreshCw,
+  Search,
+  Settings,
+  Shield,
+  Trash2,
+  Trophy,
+  Unlock,
+  Users,
+  XCircle,
+} from "lucide-react";
+import { QrScannerWidget } from "@/components/QrScannerWidget";
+
+interface AdminOverview {
+  authenticated: true;
+  stats: {
+    totalUsers: number;
+    cardsIssued: number;
+    activeCheckins: number;
+    totalPredictions: number;
+    vipIntentCount: number;
+  };
+  clubs: Array<{ id: number; slug: string; name: string; badge_text: string }>;
+  matches: Array<{
+    id: number;
+    club_id: number;
+    home_team: string;
+    away_team: string;
+    tournament: string;
+    location: string;
+    kickoff_at: string;
+    status: string;
+    predictions_locked: number;
+    prediction_open: boolean;
+    home_score: number | null;
+    away_score: number | null;
+    club_name: string;
+    checkin_count: number;
+    prediction_count: number;
+  }>;
+  users: Array<{
+    id: number;
+    fullName: string;
+    phoneDisplay: string;
+    cardNumber: number | null;
+    cardCode: string | null;
+    qrToken: string | null;
+    personalLinkPath: string;
+    cardIssuedAt: string | null;
+    isTest: boolean;
+    createdAt: string;
+    balance: number;
+    attendanceCount: number;
+    isVipIntent: boolean;
+    clubs: Array<{ id: number; name: string; badge_text: string }>;
+    predictions: Array<{ match_id: number; home_score: number; away_score: number }>;
+  }>;
+  recentCheckins: Array<{
+    id: number;
+    user_id: number;
+    match_id: number;
+    scanned_at: string;
+    cancelled_at: string | null;
+    cancel_reason: string | null;
+    full_name: string;
+    card_code: string | null;
+    home_team: string;
+    away_team: string;
+    points_awarded: number | null;
+  }>;
+  recentLedger: Array<{
+    id: number;
+    user_id: number;
+    match_id: number | null;
+    type: string;
+    points: number;
+    multiplier: number;
+    note: string;
+    created_at: string;
+    voided_at: string | null;
+    void_reason: string | null;
+    full_name: string;
+    card_code: string | null;
+  }>;
+  vipLeads: Array<{
+    id: number;
+    userId: number;
+    fullName: string;
+    phoneDisplay: string;
+    cardCode: string | null;
+    priceKzt: number;
+    comment: string;
+    createdAt: string;
+  }>;
+  settings: {
+    points_attendance: number;
+    points_outcome: number;
+    points_exact_score: number;
+    vip_price_kzt: number;
+    streak_enabled: boolean;
+    streak_3_multiplier: number;
+    streak_5_multiplier: number;
+  };
+}
+
+interface ScanBanner {
+  status: "checked_in" | "already_checked_in" | "error";
+  title: string;
+  subtitle: string;
+  checkinId?: number;
+}
+
+function playBeep(kind: "ok" | "dup" | "err") {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    gain.gain.value = 0.12;
+
+    if (kind === "ok") {
+      osc.frequency.setValueAtTime(660, ctx.currentTime);
+      osc.frequency.setValueAtTime(990, ctx.currentTime + 0.08);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.18);
+    } else if (kind === "dup") {
+      osc.frequency.setValueAtTime(420, ctx.currentTime);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.22);
+    } else {
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(220, ctx.currentTime);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.25);
+    }
+  } catch {
+    // ignore audio block
+  }
+}
+
+function formatTs(raw: string): string {
+  const normalized = raw.includes("T") ? raw : raw.replace(" ", "T") + "Z";
+  const d = new Date(normalized);
+  if (Number.isNaN(d.getTime())) return raw;
+  return new Intl.DateTimeFormat("ru-RU", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Asia/Almaty",
+  }).format(d);
+}
+
+export default function AdminPage() {
+  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<AdminOverview | null>(null);
+  const [pin, setPin] = useState("");
+  const [loginError, setLoginError] = useState<string | null>(null);
+  const [loggingIn, setLoggingIn] = useState(false);
+
+  const [tab, setTab] = useState<
+    "scanner" | "matches" | "users" | "ledger" | "settings"
+  >("scanner");
+  const [selectedMatchId, setSelectedMatchId] = useState<number>(1);
+  const [scanBusy, setScanBusy] = useState(false);
+  const [scanBanner, setScanBanner] = useState<ScanBanner | null>(null);
+  const [userQuery, setUserQuery] = useState("");
+
+  // Match score inputs keyed by matchId
+  const [scoreInputs, setScoreInputs] = useState<
+    Record<number, { home: string; away: string }>
+  >({});
+  const [matchMessage, setMatchMessage] = useState<string | null>(null);
+
+  // New match form
+  const [showNewMatch, setShowNewMatch] = useState(false);
+  const [newMatch, setNewMatch] = useState({
+    clubId: 1,
+    homeTeam: "",
+    awayTeam: "",
+    tournament: "Премьер-лига",
+    location: "Просмотр United of Almaty (Алматы)",
+    kickoffAt: "2027-01-03T21:30:00+05:00",
+  });
+
+  // Editable settings form
+  const [settingsForm, setSettingsForm] = useState({
+    points_attendance: "10",
+    points_outcome: "3",
+    points_exact_score: "10",
+    vip_price_kzt: "4990",
+    streak_enabled: false,
+    streak_3_multiplier: "1.5",
+    streak_5_multiplier: "2",
+  });
+  const [settingsSaved, setSettingsSaved] = useState(false);
+
+  const loadOverview = useCallback(async () => {
+    try {
+      const res = await fetch("/api/admin/overview", { cache: "no-store" });
+      if (res.status === 401 || res.status === 403) {
+        setData(null);
+        return;
+      }
+      if (res.ok) {
+        const json = (await res.json()) as AdminOverview;
+        setData(json);
+        if (json.matches.length > 0) {
+          setSelectedMatchId((prev) =>
+            json.matches.some((m) => m.id === prev) ? prev : json.matches[0].id
+          );
+          setScoreInputs((prev) => {
+            const next = { ...prev };
+            for (const m of json.matches) {
+              if (!next[m.id]) {
+                next[m.id] = {
+                  home: m.home_score !== null ? String(m.home_score) : "",
+                  away: m.away_score !== null ? String(m.away_score) : "",
+                };
+              }
+            }
+            return next;
+          });
+        }
+        setSettingsForm({
+          points_attendance: String(json.settings.points_attendance),
+          points_outcome: String(json.settings.points_outcome),
+          points_exact_score: String(json.settings.points_exact_score),
+          vip_price_kzt: String(json.settings.vip_price_kzt),
+          streak_enabled: json.settings.streak_enabled,
+          streak_3_multiplier: String(json.settings.streak_3_multiplier),
+          streak_5_multiplier: String(json.settings.streak_5_multiplier),
+        });
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadOverview();
+  }, [loadOverview]);
+
+  async function handleLogin(e: React.FormEvent) {
+    e.preventDefault();
+    setLoginError(null);
+    setLoggingIn(true);
+    try {
+      const res = await fetch("/api/admin/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setLoginError(json.error || "Ошибка входа");
+        return;
+      }
+      setPin("");
+      await loadOverview();
+    } finally {
+      setLoggingIn(false);
+    }
+  }
+
+  async function handleLogout() {
+    await fetch("/api/admin/logout", { method: "POST" });
+    setData(null);
+  }
+
+  async function handleScan(code: string) {
+    setScanBusy(true);
+    try {
+      const res = await fetch("/api/admin/scan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, matchId: selectedMatchId }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        playBeep("err");
+        if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
+        setScanBanner({
+          status: "error",
+          title: "Карта не найдена",
+          subtitle: json.error || `Код: ${code}`,
+        });
+        return;
+      }
+
+      if (json.status === "checked_in") {
+        playBeep("ok");
+        if (navigator.vibrate) navigator.vibrate(80);
+        setScanBanner({
+          status: "checked_in",
+          title: `Отмечен! +${json.pointsAwarded} б. · ${json.member.fullName}`,
+          subtitle: `${json.member.cardCode || "Без карты"} · Баланс: ${json.balance} б.${
+            json.multiplier > 1 ? ` · Серия ×${json.multiplier}` : ""
+          }`,
+          checkinId: json.checkinId,
+        });
+      } else if (json.status === "already_checked_in") {
+        playBeep("dup");
+        if (navigator.vibrate) navigator.vibrate([60, 40, 60]);
+        setScanBanner({
+          status: "already_checked_in",
+          title: `Уже отмечен · ${json.member.fullName}`,
+          subtitle: `Отметка была в ${formatTs(json.scannedAt)}. Повторные баллы не начислены.`,
+          checkinId: json.checkinId,
+        });
+      }
+
+      await loadOverview();
+    } finally {
+      setScanBusy(false);
+    }
+  }
+
+  async function handleCancelCheckin(checkinId: number) {
+    if (!window.confirm("Отменить эту отметку и списать начисленные за неё баллы?")) {
+      return;
+    }
+    await fetch(`/api/admin/checkins/${checkinId}/cancel`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason: "Отменено администратором" }),
+    });
+    setScanBanner(null);
+    await loadOverview();
+  }
+
+  async function handleVoidLedger(ledgerId: number) {
+    if (!window.confirm("Отменить это начисление баллов?")) return;
+    await fetch(`/api/admin/ledger/${ledgerId}/void`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason: "Отменено в журнале администратором" }),
+    });
+    await loadOverview();
+  }
+
+  async function handleDeleteUser(userId: number, fullName: string) {
+    if (
+      !window.confirm(
+        `Удалить участника «${fullName}» вместе с его прогнозами, отметками и баллами?`
+      )
+    ) {
+      return;
+    }
+    await fetch(`/api/admin/users/${userId}`, { method: "DELETE" });
+    await loadOverview();
+  }
+
+  async function handleCleanupTestUsers() {
+    if (
+      !window.confirm(
+        "Удалить всех участников с пометкой «Тест» или словом тест/test в имени?"
+      )
+    ) {
+      return;
+    }
+    const res = await fetch("/api/admin/users/cleanup-test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    const json = await res.json();
+    window.alert(`Удалено тестовых участников: ${json.deletedCount ?? 0}`);
+    await loadOverview();
+  }
+
+  async function handleSettleScore(matchId: number) {
+    const inp = scoreInputs[matchId];
+    if (!inp || inp.home === "" || inp.away === "") {
+      setMatchMessage("Укажите оба значения счёта (например, 2 и 1)");
+      return;
+    }
+    setMatchMessage(null);
+    const res = await fetch(`/api/admin/matches/${matchId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "settle_score",
+        homeScore: Number(inp.home),
+        awayScore: Number(inp.away),
+      }),
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      setMatchMessage(json.error || "Ошибка расчёта");
+      return;
+    }
+    const s = json.summary;
+    setMatchMessage(
+      `Счёт ${s.homeScore}:${s.awayScore} сохранён! Проверено прогнозов: ${s.predictionsEvaluated} · Точный счёт: ${s.exactCount} · Исход: ${s.outcomeCount} · Начислено баллов: ${s.totalPointsAwarded}`
+    );
+    await loadOverview();
+  }
+
+  async function handleTogglePredictionsLock(matchId: number, lock: boolean) {
+    await fetch(`/api/admin/matches/${matchId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        predictionsLocked: lock,
+        status: lock ? "live" : "scheduled",
+      }),
+    });
+    await loadOverview();
+  }
+
+  async function handleCreateMatch(e: React.FormEvent) {
+    e.preventDefault();
+    const res = await fetch("/api/admin/matches", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(newMatch),
+    });
+    if (res.ok) {
+      setShowNewMatch(false);
+      setNewMatch({
+        ...newMatch,
+        homeTeam: "",
+        awayTeam: "",
+      });
+      await loadOverview();
+    }
+  }
+
+  async function handleSaveSettings(e: React.FormEvent) {
+    e.preventDefault();
+    setSettingsSaved(false);
+    const res = await fetch("/api/admin/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        points_attendance: Number(settingsForm.points_attendance),
+        points_outcome: Number(settingsForm.points_outcome),
+        points_exact_score: Number(settingsForm.points_exact_score),
+        vip_price_kzt: Number(settingsForm.vip_price_kzt),
+        streak_enabled: settingsForm.streak_enabled,
+        streak_3_multiplier: Number(settingsForm.streak_3_multiplier),
+        streak_5_multiplier: Number(settingsForm.streak_5_multiplier),
+      }),
+    });
+    if (res.ok) {
+      setSettingsSaved(true);
+      await loadOverview();
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="min-h-dvh bg-[#0a0b0e] flex items-center justify-center">
+        <div className="h-9 w-9 animate-spin rounded-full border-2 border-white/15 border-t-[#da291c]" />
+      </div>
+    );
+  }
+
+  // Strict Admin Auth Gate (Checklist #6)
+  if (!data) {
+    return (
+      <div className="min-h-dvh bg-[#0a0b0e] text-white flex flex-col items-center justify-center px-5 py-8">
+        <div className="w-full max-w-sm space-y-5">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-400 hover:text-white"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            На сайт болельщиков
+          </Link>
+
+          <div className="rounded-3xl border border-white/10 bg-[#13161d] p-6 shadow-2xl space-y-5">
+            <div className="text-center space-y-2">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#da291c]/15 text-[#ff453a]">
+                <Shield className="h-6 w-6" />
+              </div>
+              <h1 className="text-xl font-extrabold">Админ-панель Tifo Score</h1>
+              <p className="text-xs text-zinc-400">
+                Доступ к QR-сканеру, расчёту счёта и управлению участниками
+                защищён PIN-кодом администратора.
+              </p>
+            </div>
+
+            <form onSubmit={handleLogin} className="space-y-4">
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-zinc-300">
+                  PIN-код администратора
+                </label>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  autoFocus
+                  required
+                  value={pin}
+                  onChange={(e) => setPin(e.target.value)}
+                  placeholder="Введите PIN"
+                  className="w-full rounded-xl border border-white/10 bg-[#0b0d12] px-4 py-3.5 text-center text-lg font-bold tracking-[0.3em] text-white focus:border-[#da291c] focus:outline-none"
+                />
+              </div>
+
+              {loginError && (
+                <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-300">
+                  {loginError}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={loggingIn}
+                className="w-full rounded-2xl bg-[#da291c] py-3.5 text-sm font-bold text-white shadow-lg shadow-red-950/40 transition active:scale-[0.98] disabled:opacity-60"
+              >
+                {loggingIn ? "Проверяем..." : "Войти как администратор"}
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const filteredUsers = data.users.filter((u) => {
+    const q = userQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      u.fullName.toLowerCase().includes(q) ||
+      u.phoneDisplay.toLowerCase().includes(q) ||
+      (u.cardCode || "").toLowerCase().includes(q)
+    );
+  });
+
+  const activeMatch = data.matches.find((m) => m.id === selectedMatchId);
+
+  return (
+    <div className="min-h-dvh bg-[#0a0b0e] text-[#f4f6fa] pb-16">
+      {/* Header */}
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0a0b0e]/95 backdrop-blur-md">
+        <div className="mx-auto flex h-14 max-w-3xl items-center justify-between px-4">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#da291c] text-white">
+              <Shield className="h-4 w-4" />
+            </div>
+            <div>
+              <div className="text-sm font-extrabold leading-none">
+                TIFO ADMIN
+              </div>
+              <div className="text-[10px] text-zinc-400 mt-0.5">
+                Сканер и управление
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={loadOverview}
+              className="rounded-xl border border-white/10 bg-[#13161d] p-2 text-zinc-300 hover:text-white"
+              title="Обновить данные"
+            >
+              <RefreshCw className="h-4 w-4" />
+            </button>
+            <a
+              href={`/api/admin/export?matchId=${selectedMatchId}`}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-500"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">CSV итоги</span>
+            </a>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="rounded-xl border border-white/10 bg-[#13161d] p-2 text-zinc-400 hover:text-white"
+              title="Выйти из админки"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-3xl px-4 pt-4 space-y-5">
+        {/* Top KPI Strip */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div className="rounded-2xl border border-white/8 bg-[#13161d] p-3.5">
+            <div className="text-[11px] text-zinc-400">Участников</div>
+            <div className="mt-1 text-2xl font-black text-white">
+              {data.stats.totalUsers}
+            </div>
+            <div className="text-[10px] text-zinc-500">
+              С картой: {data.stats.cardsIssued}
+            </div>
+          </div>
+          <div className="rounded-2xl border border-emerald-500/20 bg-[#13161d] p-3.5">
+            <div className="text-[11px] text-zinc-400">Отметок на входе</div>
+            <div className="mt-1 text-2xl font-black text-emerald-400">
+              {activeMatch?.checkin_count ?? data.stats.activeCheckins}
+            </div>
+            <div className="text-[10px] text-zinc-500">по текущему матчу</div>
+          </div>
+          <div className="rounded-2xl border border-sky-500/20 bg-[#13161d] p-3.5">
+            <div className="text-[11px] text-zinc-400">Прогнозов</div>
+            <div className="mt-1 text-2xl font-black text-sky-400">
+              {activeMatch?.prediction_count ?? data.stats.totalPredictions}
+            </div>
+            <div className="text-[10px] text-zinc-500">на выбранный матч</div>
+          </div>
+          <div className="rounded-2xl border border-amber-400/25 bg-[#13161d] p-3.5">
+            <div className="text-[11px] text-zinc-400">Хотят в VIP</div>
+            <div className="mt-1 text-2xl font-black text-amber-400">
+              {data.stats.vipIntentCount}
+            </div>
+            <div className="text-[10px] text-zinc-500">
+              {data.stats.totalUsers > 0
+                ? `${Math.round(
+                    (data.stats.vipIntentCount / data.stats.totalUsers) * 100
+                  )}% от базы`
+                : "0% от базы"}
+            </div>
+          </div>
+        </div>
+
+        {/* Navigation Tabs */}
+        <div className="flex gap-1.5 overflow-x-auto pb-1">
+          {[
+            { id: "scanner", label: "QR-сканер", icon: QrCode },
+            { id: "matches", label: "Матчи и счёт", icon: Trophy },
+            { id: "users", label: `Участники (${data.users.length})`, icon: Users },
+            { id: "ledger", label: "Журнал баллов", icon: History },
+            { id: "settings", label: "VIP и правила", icon: Settings },
+          ].map((item) => {
+            const Icon = item.icon;
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id as typeof tab)}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-bold transition ${
+                  active
+                    ? "bg-[#da291c] text-white shadow"
+                    : "border border-white/8 bg-[#13161d] text-zinc-400 hover:text-white"
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* TAB 1: QR SCANNER */}
+        {tab === "scanner" && (
+          <div className="space-y-4">
+            {/* Match Selector */}
+            <div className="rounded-2xl border border-white/10 bg-[#13161d] p-3.5">
+              <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                Матч для отметки посещения
+              </label>
+              <select
+                value={selectedMatchId}
+                onChange={(e) => setSelectedMatchId(Number(e.target.value))}
+                className="w-full rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-sm font-semibold text-white focus:border-[#da291c] focus:outline-none"
+              >
+                {data.matches.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.home_team} — {m.away_team} ({m.club_name}) · отмечено:{" "}
+                    {m.checkin_count}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Live Scan Result Banner */}
+            {scanBanner && (
+              <div
+                className={`flex items-start justify-between gap-3 rounded-2xl border p-4 ${
+                  scanBanner.status === "checked_in"
+                    ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-100"
+                    : scanBanner.status === "already_checked_in"
+                    ? "border-amber-400/40 bg-amber-500/15 text-amber-100"
+                    : "border-red-500/40 bg-red-500/15 text-red-100"
+                }`}
+              >
+                <div className="flex items-start gap-3">
+                  {scanBanner.status === "checked_in" ? (
+                    <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-emerald-400" />
+                  ) : scanBanner.status === "already_checked_in" ? (
+                    <AlertTriangle className="mt-0.5 h-6 w-6 shrink-0 text-amber-400" />
+                  ) : (
+                    <XCircle className="mt-0.5 h-6 w-6 shrink-0 text-red-400" />
+                  )}
+                  <div>
+                    <div className="text-sm font-extrabold">
+                      {scanBanner.title}
+                    </div>
+                    <div className="mt-0.5 text-xs opacity-90">
+                      {scanBanner.subtitle}
+                    </div>
+                  </div>
+                </div>
+                {scanBanner.checkinId && (
+                  <button
+                    type="button"
+                    onClick={() => handleCancelCheckin(scanBanner.checkinId!)}
+                    className="shrink-0 rounded-lg bg-black/30 px-2.5 py-1.5 text-[11px] font-bold hover:bg-black/50"
+                  >
+                    Отменить
+                  </button>
+                )}
+              </div>
+            )}
+
+            <QrScannerWidget onCodeDetected={handleScan} busy={scanBusy} />
+
+            {/* Recent Checkins Feed */}
+            <div className="rounded-3xl border border-white/10 bg-[#13161d] p-4 space-y-3">
+              <h3 className="text-sm font-extrabold text-white">
+                Последние отметки на входе
+              </h3>
+              {data.recentCheckins.length === 0 ? (
+                <div className="py-6 text-center text-xs text-zinc-500">
+                  Пока никто не отсканирован.
+                </div>
+              ) : (
+                <div className="divide-y divide-white/8">
+                  {data.recentCheckins.slice(0, 20).map((ch) => {
+                    const cancelled = Boolean(ch.cancelled_at);
+                    return (
+                      <div
+                        key={ch.id}
+                        className={`flex items-center justify-between gap-3 py-2.5 ${
+                          cancelled ? "opacity-50" : ""
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`text-xs font-bold ${
+                                cancelled ? "line-through text-zinc-400" : "text-white"
+                              }`}
+                            >
+                              {ch.full_name}
+                            </span>
+                            {ch.card_code && (
+                              <span className="rounded bg-white/8 px-1.5 py-0.5 text-[10px] font-mono text-zinc-300">
+                                {ch.card_code}
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-0.5 text-[11px] text-zinc-400">
+                            {formatTs(ch.scanned_at)} · {ch.home_team} —{" "}
+                            {ch.away_team}
+                            {cancelled ? " · ОТМЕНЕНО" : ""}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span
+                            className={`text-xs font-black ${
+                              cancelled ? "line-through text-zinc-500" : "text-emerald-400"
+                            }`}
+                          >
+                            +{ch.points_awarded ?? 0} б.
+                          </span>
+                          {!cancelled && (
+                            <button
+                              type="button"
+                              onClick={() => handleCancelCheckin(ch.id)}
+                              className="rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-1 text-[11px] font-bold text-red-300 hover:bg-red-500/20"
+                            >
+                              Отменить
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2: MATCHES & SCORE SETTLEMENT */}
+        {tab === "matches" && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-extrabold">Матчи и расчёт баллов</h2>
+              <button
+                type="button"
+                onClick={() => setShowNewMatch((v) => !v)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-3 py-2 text-xs font-bold text-white hover:bg-white/15"
+              >
+                <Plus className="h-4 w-4" />
+                Новый матч
+              </button>
+            </div>
+
+            {matchMessage && (
+              <div className="rounded-2xl border border-emerald-500/35 bg-emerald-500/12 px-4 py-3 text-xs font-semibold text-emerald-200">
+                {matchMessage}
+              </div>
+            )}
+
+            {showNewMatch && (
+              <form
+                onSubmit={handleCreateMatch}
+                className="rounded-3xl border border-white/12 bg-[#13161d] p-4 space-y-3"
+              >
+                <div className="text-sm font-bold">Добавить матч</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <select
+                    value={newMatch.clubId}
+                    onChange={(e) =>
+                      setNewMatch({ ...newMatch, clubId: Number(e.target.value) })
+                    }
+                    className="rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-xs text-white"
+                  >
+                    {data.clubs.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Дата ISO (2027-01-03T21:30:00+05:00)"
+                    value={newMatch.kickoffAt}
+                    onChange={(e) =>
+                      setNewMatch({ ...newMatch, kickoffAt: e.target.value })
+                    }
+                    className="rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-xs text-white"
+                  />
+                  <input
+                    type="text"
+                    required
+                    placeholder="Хозяева (например, Манчестер Юнайтед)"
+                    value={newMatch.homeTeam}
+                    onChange={(e) =>
+                      setNewMatch({ ...newMatch, homeTeam: e.target.value })
+                    }
+                    className="rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-xs text-white"
+                  />
+                  <input
+                    type="text"
+                    required
+                    placeholder="Гости"
+                    value={newMatch.awayTeam}
+                    onChange={(e) =>
+                      setNewMatch({ ...newMatch, awayTeam: e.target.value })
+                    }
+                    className="rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-xs text-white"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="rounded-xl bg-[#da291c] px-4 py-2.5 text-xs font-bold text-white"
+                >
+                  Создать матч
+                </button>
+              </form>
+            )}
+
+            {data.matches.map((m) => {
+              const inp = scoreInputs[m.id] ?? { home: "", away: "" };
+              return (
+                <div
+                  key={m.id}
+                  className="rounded-3xl border border-white/10 bg-[#13161d] p-4 space-y-4"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-semibold text-zinc-400">
+                        {m.club_name} · {m.tournament}
+                      </div>
+                      <div className="mt-0.5 text-base font-extrabold text-white">
+                        {m.home_team} — {m.away_team}
+                      </div>
+                      <div className="mt-1 text-xs text-zinc-400">
+                        Начало: {formatTs(m.kickoff_at)} · Отмечено:{" "}
+                        <b className="text-white">{m.checkin_count}</b> ·
+                        Прогнозов:{" "}
+                        <b className="text-white">{m.prediction_count}</b>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleTogglePredictionsLock(m.id, m.prediction_open)
+                      }
+                      className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold border transition ${
+                        m.prediction_open
+                          ? "border-amber-400/30 bg-amber-400/10 text-amber-300"
+                          : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                      }`}
+                    >
+                      {m.prediction_open ? (
+                        <>
+                          <Lock className="h-3.5 w-3.5" />
+                          Закрыть прогнозы
+                        </>
+                      ) : (
+                        <>
+                          <Unlock className="h-3.5 w-3.5" />
+                          Открыть прогнозы
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Final Score Input */}
+                  <div className="rounded-2xl border border-white/8 bg-[#0b0d12] p-3.5 space-y-3">
+                    <div className="text-xs font-bold text-zinc-300">
+                      Итоговый счёт (автоначисление: +{data.settings.points_exact_score}{" "}
+                      за точный счёт вместо +{data.settings.points_outcome} за исход)
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="number"
+                        min={0}
+                        max={25}
+                        placeholder={m.home_team.slice(0, 10)}
+                        value={inp.home}
+                        onChange={(e) =>
+                          setScoreInputs((prev) => ({
+                            ...prev,
+                            [m.id]: { ...inp, home: e.target.value },
+                          }))
+                        }
+                        className="w-20 rounded-xl border border-white/12 bg-[#13161d] px-3 py-2.5 text-center text-base font-black text-white"
+                      />
+                      <span className="font-black text-zinc-500">:</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={25}
+                        placeholder={m.away_team.slice(0, 10)}
+                        value={inp.away}
+                        onChange={(e) =>
+                          setScoreInputs((prev) => ({
+                            ...prev,
+                            [m.id]: { ...inp, away: e.target.value },
+                          }))
+                        }
+                        className="w-20 rounded-xl border border-white/12 bg-[#13161d] px-3 py-2.5 text-center text-base font-black text-white"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleSettleScore(m.id)}
+                        className="flex-1 min-w-[180px] rounded-xl bg-[#da291c] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#e83426]"
+                      >
+                        {m.status === "finished"
+                          ? "Пересчитать счёт и баллы"
+                          : "Ввести счёт и начислить баллы"}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* TAB 3: USERS */}
+        {tab === "users" && (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 min-w-[200px]">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+                <input
+                  type="text"
+                  value={userQuery}
+                  onChange={(e) => setUserQuery(e.target.value)}
+                  placeholder="Поиск по ФИО, телефону или № карты..."
+                  className="w-full rounded-xl border border-white/10 bg-[#13161d] py-2.5 pl-9 pr-3 text-xs text-white placeholder:text-zinc-500 focus:border-[#da291c] focus:outline-none"
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={handleCleanupTestUsers}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2.5 text-xs font-bold text-amber-300 hover:bg-amber-400/20"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Удалить тестовых
+              </button>
+
+              <a
+                href={`/api/admin/export?matchId=${selectedMatchId}`}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2.5 text-xs font-bold text-white hover:bg-emerald-500"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Выгрузить CSV
+              </a>
+            </div>
+
+            <div className="rounded-3xl border border-white/10 bg-[#13161d] divide-y divide-white/8 overflow-hidden">
+              {filteredUsers.length === 0 ? (
+                <div className="py-10 text-center text-xs text-zinc-500">
+                  Участники не найдены
+                </div>
+              ) : (
+                filteredUsers.map((u) => {
+                  const pred = u.predictions.find(
+                    (p) => p.match_id === selectedMatchId
+                  );
+                  return (
+                    <div
+                      key={u.id}
+                      className="flex flex-wrap items-center justify-between gap-3 p-4"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-extrabold text-white">
+                            {u.fullName}
+                          </span>
+                          {u.cardCode && (
+                            <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-mono font-bold text-zinc-200">
+                              {u.cardCode}
+                            </span>
+                          )}
+                          {u.isVipIntent && (
+                            <span className="inline-flex items-center gap-1 rounded bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
+                              <Crown className="h-3 w-3" />
+                              VIP
+                            </span>
+                          )}
+                          {u.isTest && (
+                            <span className="rounded bg-purple-500/20 px-1.5 py-0.5 text-[10px] font-bold text-purple-300">
+                              ТЕСТ
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs text-zinc-400">
+                          {u.phoneDisplay} · Просмотров: {u.attendanceCount}
+                          {pred
+                            ? ` · Прогноз: ${pred.home_score}:${pred.away_score}`
+                            : ""}
+                        </div>
+                        {u.clubs.length > 0 && (
+                          <div className="flex flex-wrap gap-1">
+                            {u.clubs.map((c) => (
+                              <span
+                                key={c.id}
+                                className="rounded bg-white/5 px-2 py-0.5 text-[10px] text-zinc-300"
+                              >
+                                {c.name}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2.5">
+                        <div className="text-right">
+                          <div className="text-base font-black text-amber-300">
+                            {u.balance} б.
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const fullUrl = `${window.location.origin}${u.personalLinkPath}`;
+                            navigator.clipboard
+                              .writeText(fullUrl)
+                              .then(() =>
+                                window.alert(
+                                  `Личная ссылка для ${u.fullName} скопирована!`
+                                )
+                              )
+                              .catch(() =>
+                                window.prompt("Личная ссылка:", fullUrl)
+                              );
+                          }}
+                          className="rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-300 hover:text-white"
+                          title="Скопировать личную ссылку участника"
+                        >
+                          <Copy className="h-4 w-4" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteUser(u.id, u.fullName)}
+                          className="rounded-xl border border-red-500/30 bg-red-500/10 p-2 text-red-400 hover:bg-red-500/20"
+                          title="Удалить участника"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 4: POINT LEDGER */}
+        {tab === "ledger" && (
+          <div className="rounded-3xl border border-white/10 bg-[#13161d] p-4 space-y-3">
+            <div>
+              <h2 className="text-base font-extrabold">
+                Журнал всех начислений
+              </h2>
+              <p className="text-xs text-zinc-400">
+                Баланс каждого участника всегда считается как сумма активных
+                записей. Любую ошибочную операцию можно отменить.
+              </p>
+            </div>
+
+            {data.recentLedger.length === 0 ? (
+              <div className="py-8 text-center text-xs text-zinc-500">
+                Журнал начислений пока пуст.
+              </div>
+            ) : (
+              <div className="divide-y divide-white/8">
+                {data.recentLedger.map((item) => {
+                  const voided = Boolean(item.voided_at);
+                  return (
+                    <div
+                      key={item.id}
+                      className={`flex items-center justify-between gap-3 py-3 ${
+                        voided ? "opacity-50" : ""
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`text-xs font-bold ${
+                              voided ? "line-through text-zinc-400" : "text-white"
+                            }`}
+                          >
+                            {item.full_name}
+                          </span>
+                          {item.card_code && (
+                            <span className="text-[10px] font-mono text-zinc-400">
+                              {item.card_code}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-zinc-400 mt-0.5">
+                          {item.note}
+                        </div>
+                        <div className="text-[10px] text-zinc-500 mt-0.5">
+                          {formatTs(item.created_at)}
+                          {voided ? ` · Отменено: ${item.void_reason}` : ""}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span
+                          className={`text-sm font-black tabular-nums ${
+                            voided ? "line-through text-zinc-500" : "text-emerald-400"
+                          }`}
+                        >
+                          +{item.points}
+                        </span>
+                        {!voided && (
+                          <button
+                            type="button"
+                            onClick={() => handleVoidLedger(item.id)}
+                            className="rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-1 text-[11px] font-bold text-red-300 hover:bg-red-500/20"
+                          >
+                            Отменить
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 5: VIP LEADS & SCORING SETTINGS */}
+        {tab === "settings" && (
+          <div className="space-y-5">
+            {/* Scoring Rules Form */}
+            <form
+              onSubmit={handleSaveSettings}
+              className="rounded-3xl border border-white/10 bg-[#13161d] p-5 space-y-4"
+            >
+              <div>
+                <h2 className="text-base font-extrabold">
+                  Правила начисления баллов
+                </h2>
+                <p className="text-xs text-zinc-400">
+                  Значения хранятся в базе и меняются без переделки сайта.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-zinc-300">
+                    Пришёл на просмотр (баллы)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min={0}
+                    value={settingsForm.points_attendance}
+                    onChange={(e) =>
+                      setSettingsForm({
+                        ...settingsForm,
+                        points_attendance: e.target.value,
+                      })
+                    }
+                    className="w-full rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-sm font-bold text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-zinc-300">
+                    Угадал исход (баллы)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min={0}
+                    value={settingsForm.points_outcome}
+                    onChange={(e) =>
+                      setSettingsForm({
+                        ...settingsForm,
+                        points_outcome: e.target.value,
+                      })
+                    }
+                    className="w-full rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-sm font-bold text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-zinc-300">
+                    Угадал точный счёт (вместо исхода)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min={0}
+                    value={settingsForm.points_exact_score}
+                    onChange={(e) =>
+                      setSettingsForm({
+                        ...settingsForm,
+                        points_exact_score: e.target.value,
+                      })
+                    }
+                    className="w-full rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-sm font-bold text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-zinc-300">
+                    Цена VIP-подписки (₸)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={settingsForm.vip_price_kzt}
+                    onChange={(e) =>
+                      setSettingsForm({
+                        ...settingsForm,
+                        vip_price_kzt: e.target.value,
+                      })
+                    }
+                    className="w-full rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-sm font-bold text-white"
+                  />
+                </div>
+              </div>
+
+              {/* Streak multiplier (ready for Test #2) */}
+              <div className="rounded-2xl border border-white/8 bg-[#0b0d12] p-3.5 space-y-3">
+                <label className="flex items-center justify-between gap-3 cursor-pointer">
+                  <div>
+                    <div className="text-xs font-bold text-white">
+                      Множитель за серию просмотров (ко 2-му тесту)
+                    </div>
+                    <div className="text-[11px] text-zinc-400">
+                      Действует только на баллы за посещение: ×1,5 за 3-й подряд
+                      и ×2 за 5-й.
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={settingsForm.streak_enabled}
+                    onChange={(e) =>
+                      setSettingsForm({
+                        ...settingsForm,
+                        streak_enabled: e.target.checked,
+                      })
+                    }
+                    className="h-5 w-5 accent-[#da291c]"
+                  />
+                </label>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="mb-1 block text-[11px] text-zinc-400">
+                      Множитель за 3-й матч
+                    </label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      min={1}
+                      value={settingsForm.streak_3_multiplier}
+                      onChange={(e) =>
+                        setSettingsForm({
+                          ...settingsForm,
+                          streak_3_multiplier: e.target.value,
+                        })
+                      }
+                      className="w-full rounded-xl border border-white/10 bg-[#13161d] px-3 py-2 text-xs font-bold text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] text-zinc-400">
+                      Множитель за 5-й матч
+                    </label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      min={1}
+                      value={settingsForm.streak_5_multiplier}
+                      onChange={(e) =>
+                        setSettingsForm({
+                          ...settingsForm,
+                          streak_5_multiplier: e.target.value,
+                        })
+                      }
+                      className="w-full rounded-xl border border-white/10 bg-[#13161d] px-3 py-2 text-xs font-bold text-white"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {settingsSaved && (
+                <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-300">
+                  Настройки сохранены!
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className="rounded-xl bg-[#da291c] px-5 py-3 text-xs font-bold text-white hover:bg-[#e83426]"
+              >
+                Сохранить настройки
+              </button>
+            </form>
+
+            {/* VIP Leads Table */}
+            <div className="rounded-3xl border border-amber-400/25 bg-[#13161d] p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="flex items-center gap-2 text-base font-extrabold text-white">
+                    <Crown className="h-4 w-4 text-amber-400" />
+                    Заявки «Хочу в VIP» ({data.vipLeads.length})
+                  </h2>
+                  <p className="text-xs text-zinc-400">
+                    Ответ на вопрос теста #3: сколько человек готовы купить
+                    подписку за 4 990 ₸.
+                  </p>
+                </div>
+              </div>
+
+              {data.vipLeads.length === 0 ? (
+                <div className="py-6 text-center text-xs text-zinc-500">
+                  Пока никто не нажал «Хочу в VIP».
+                </div>
+              ) : (
+                <div className="divide-y divide-white/8">
+                  {data.vipLeads.map((lead) => (
+                    <div
+                      key={lead.id}
+                      className="flex items-start justify-between gap-3 py-3"
+                    >
+                      <div>
+                        <div className="text-xs font-bold text-white">
+                          {lead.fullName}{" "}
+                          {lead.cardCode && (
+                            <span className="font-mono text-zinc-400">
+                              ({lead.cardCode})
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-zinc-400">
+                          {lead.phoneDisplay} · {formatTs(lead.createdAt)}
+                        </div>
+                        {lead.comment && (
+                          <div className="mt-1 text-xs italic text-amber-200/90">
+                            «{lead.comment}»
+                          </div>
+                        )}
+                      </div>
+                      <span className="shrink-0 rounded-lg bg-amber-400/15 px-2.5 py-1 text-xs font-bold text-amber-300">
+                        {lead.priceKzt.toLocaleString("ru-RU")} ₸
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}

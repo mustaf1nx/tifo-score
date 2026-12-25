@@ -1,0 +1,89 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import type { MatchItem } from "@/components/MatchPredictionCard";
+
+export interface ClubItem {
+  id: number;
+  slug: string;
+  name: string;
+  subtitle: string;
+  description: string;
+  accentColor: string;
+  badgeText: string;
+  memberCount: number;
+  joined: boolean;
+}
+
+export interface LedgerItem {
+  id: number;
+  type: "attendance" | "prediction_outcome" | "prediction_exact" | "manual_adjustment";
+  points: number;
+  multiplier: number;
+  note: string;
+  created_at: string;
+  voided_at: string | null;
+  void_reason: string | null;
+}
+
+export interface MeData {
+  authenticated: true;
+  user: {
+    id: number;
+    fullName: string;
+    phoneDisplay: string;
+    cardNumber: number | null;
+    cardCode: string | null;
+    qrToken: string | null;
+    cardIssuedAt: string | null;
+    personalLinkPath: string;
+    createdAt: string;
+  };
+  balance: number;
+  streak: number;
+  clubs: ClubItem[];
+  matches: MatchItem[];
+  ledger: LedgerItem[];
+  vipIntent: {
+    interested: boolean;
+    priceKzt?: number;
+    comment?: string;
+    createdAt?: string;
+  };
+  settings: {
+    points_attendance: number;
+    points_outcome: number;
+    points_exact_score: number;
+    vip_price_kzt: number;
+    streak_enabled: boolean;
+    streak_3_multiplier: number;
+    streak_5_multiplier: number;
+  };
+}
+
+export function useMe() {
+  const [data, setData] = useState<MeData | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const refresh = useCallback(async () => {
+    try {
+      const res = await fetch("/api/me", { cache: "no-store" });
+      if (res.status === 401) {
+        setData(null);
+        return;
+      }
+      if (res.ok) {
+        const json = (await res.json()) as MeData;
+        setData(json);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  return { data, loading, refresh };
+}

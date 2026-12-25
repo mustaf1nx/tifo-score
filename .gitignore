@@ -1,0 +1,19 @@
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# next.js
+/.next/
+/out/
+
+# local database & env
+/data/*.db
+/data/*.db-wal
+/data/*.db-shm
+.env
+.env.local
+
+# misc
+.DS_Store
+*.log
