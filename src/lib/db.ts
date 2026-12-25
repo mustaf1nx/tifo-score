@@ -290,11 +290,64 @@ async function initSchemaAndSeed(pool: Pool): Promise<void> {
         username TEXT NOT NULL UNIQUE,
         display_name TEXT NOT NULL DEFAULT '',
         password_hash TEXT NOT NULL,
-        role TEXT NOT NULL DEFAULT 'scanner' CHECK (role IN ('owner', 'scanner')),
+        role TEXT NOT NULL DEFAULT 'scanner' CHECK (role IN ('owner', 'scanner', 'partner')),
         is_active BOOLEAN NOT NULL DEFAULT TRUE,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         last_login_at TIMESTAMPTZ
       );
+
+      -- Ensure existing admin_users CHECK constraint allows 'partner' role
+      ALTER TABLE admin_users DROP CONSTRAINT IF EXISTS admin_users_role_check;
+      ALTER TABLE admin_users ADD CONSTRAINT admin_users_role_check CHECK (role IN ('owner', 'scanner', 'partner'));
+
+      -- Stage 3: RSVP, MOTM, Referrals, Partner Redemptions
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_code TEXT UNIQUE;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS referred_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_rewarded BOOLEAN NOT NULL DEFAULT FALSE;
+
+      -- Update point_ledger type CHECK constraint to include referral & motm
+      ALTER TABLE point_ledger DROP CONSTRAINT IF EXISTS point_ledger_type_check;
+      ALTER TABLE point_ledger ADD CONSTRAINT point_ledger_type_check
+        CHECK (type IN ('attendance', 'prediction_outcome', 'prediction_exact', 'manual_adjustment', 'quiz', 'birthday', 'referral', 'motm'));
+
+      CREATE TABLE IF NOT EXISTS match_rsvps (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE(user_id, match_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS motm_polls (
+        id SERIAL PRIMARY KEY,
+        match_id INTEGER NOT NULL UNIQUE REFERENCES matches(id) ON DELETE CASCADE,
+        candidates_json JSONB NOT NULL,
+        is_open BOOLEAN NOT NULL DEFAULT TRUE,
+        points_reward DOUBLE PRECISION NOT NULL DEFAULT 2,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS motm_votes (
+        id SERIAL PRIMARY KEY,
+        poll_id INTEGER NOT NULL REFERENCES motm_polls(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        player_index INTEGER NOT NULL,
+        points_awarded DOUBLE PRECISION NOT NULL DEFAULT 0,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE(poll_id, user_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS partner_redemptions (
+        id SERIAL PRIMARY KEY,
+        partner_admin_id INTEGER REFERENCES admin_users(id) ON DELETE SET NULL,
+        partner_username TEXT NOT NULL DEFAULT '',
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        bonus_note TEXT NOT NULL DEFAULT '',
+        redeemed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_match_rsvps_match ON match_rsvps(match_id);
+      CREATE INDEX IF NOT EXISTS idx_partner_redemptions_user ON partner_redemptions(user_id, redeemed_at DESC);
 
       CREATE TABLE IF NOT EXISTS admin_sessions (
         id SERIAL PRIMARY KEY,
@@ -350,6 +403,8 @@ async function initSchemaAndSeed(pool: Pool): Promise<void> {
       ["kaspi_pay_url", ""],
       ["kaspi_phone", ""],
       ["support_telegram", ""],
+      ["points_referral", "10"],
+      ["telegram_chat_id", ""],
     ];
     for (const [k, v] of defaultSettings) {
       await client.query(

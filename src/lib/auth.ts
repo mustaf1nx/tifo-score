@@ -9,7 +9,7 @@ const ADMIN_SESSION_TTL_SEC = 60 * 60 * 24 * 7; // 7 days
 const MEMBER_SESSION_TTL_SEC = 60 * 60 * 24 * 90; // 90 days
 
 export type VipStatus = "none" | "active" | "paused" | "expired";
-export type AdminRole = "owner" | "scanner";
+export type AdminRole = "owner" | "scanner" | "partner";
 
 export interface UserRecord {
   id: number;
@@ -20,6 +20,9 @@ export interface UserRecord {
   card_code: string | null;
   qr_token: string | null;
   access_token: string;
+  referral_code: string | null;
+  referred_by_user_id: number | null;
+  referral_rewarded: boolean;
   password_hash: string | null;
   consent_accepted_at: string | Date | null;
   password_updated_at: string | Date | null;
@@ -109,6 +112,10 @@ export function formatPhoneDisplay(normalized: string): string {
 
 export function generateAccessToken(): string {
   return crypto.randomBytes(24).toString("hex");
+}
+
+export function generateReferralCode(): string {
+  return crypto.randomBytes(4).toString("hex").toUpperCase();
 }
 
 export function generateQrToken(cardNumber: number): string {
@@ -289,8 +296,14 @@ export async function isAdminAuthenticated(): Promise<boolean> {
   return admin !== null && admin.role === "owner";
 }
 
-/** True for either `owner` or `scanner` role. */
+/** True for either `owner` or `scanner` role (door check-in). */
 export async function isScannerAuthenticated(): Promise<boolean> {
   const admin = await getCurrentAdmin();
-  return admin !== null;
+  return admin !== null && (admin.role === "owner" || admin.role === "scanner");
+}
+
+/** True for `owner` or `partner` role (VIP verification). */
+export async function isPartnerAuthenticated(): Promise<boolean> {
+  const admin = await getCurrentAdmin();
+  return admin !== null && (admin.role === "owner" || admin.role === "partner");
 }

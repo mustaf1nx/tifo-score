@@ -15,6 +15,7 @@ export async function PUT(request: Request) {
     "points_outcome",
     "points_exact_score",
     "points_birthday",
+    "points_referral",
     "vip_price_kzt",
     "streak_3_multiplier",
     "streak_5_multiplier",
@@ -42,6 +43,9 @@ export async function PUT(request: Request) {
   }
   if (typeof body.support_telegram === "string") {
     patch.support_telegram = body.support_telegram.trim();
+  }
+  if (typeof body.telegram_chat_id === "string") {
+    patch.telegram_chat_id = body.telegram_chat_id.trim();
   }
 
   const updated = await updateScoringSettings(patch);

@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
-import { queryAll, queryOne } from "@/lib/db";
+import { query, queryAll, queryOne } from "@/lib/db";
 import {
   computeEffectiveVipStatus,
   formatBirthDateIso,
   formatPhoneDisplay,
+  generateReferralCode,
   getCurrentMember,
 } from "@/lib/auth";
 import {
@@ -13,6 +14,7 @@ import {
   getUserViewingStreak,
   isPredictionOpen,
 } from "@/lib/scoring";
+import { computeAchievements } from "@/lib/achievements";
 
 export async function GET() {
   const member = await getCurrentMember();
@@ -78,6 +80,8 @@ export async function GET() {
     pred_updated_at: string | Date | null;
     checked_in_at: string | Date | null;
     prediction_points: number;
+    rsvp_count: number;
+    user_rsvp: boolean;
   }>(
     `SELECT
        m.*,
@@ -97,7 +101,9 @@ export async function GET() {
          WHERE l.match_id = m.id AND l.user_id = $1
            AND l.type IN ('prediction_outcome', 'prediction_exact')
            AND l.voided_at IS NULL
-       ) AS prediction_points
+       ) AS prediction_points,
+       (SELECT COUNT(*)::int FROM match_rsvps r WHERE r.match_id = m.id) AS rsvp_count,
+       EXISTS(SELECT 1 FROM match_rsvps r WHERE r.match_id = m.id AND r.user_id = $1) AS user_rsvp
      FROM matches m
      JOIN clubs c ON c.id = m.club_id
      LEFT JOIN predictions p ON p.match_id = m.id AND p.user_id = $1
@@ -105,34 +111,84 @@ export async function GET() {
     [member.id]
   );
 
-  const matches = rawMatches.map((m) => ({
-    id: m.id,
-    clubId: m.club_id,
-    clubName: m.club_name,
-    clubBadge: m.club_badge,
-    clubColor: m.club_color,
-    homeTeam: m.home_team,
-    awayTeam: m.away_team,
-    tournament: m.tournament,
-    location: m.location,
-    kickoffAt: new Date(m.kickoff_at).toISOString(),
-    status: m.status,
-    isClubViewing: Boolean(m.is_club_viewing),
-    homeScore: m.home_score,
-    awayScore: m.away_score,
-    predictionOpen: isPredictionOpen(m),
-    isClubMember: joinedClubIds.has(m.club_id),
-    prediction:
-      m.pred_home !== null && m.pred_away !== null
-        ? {
-            homeScore: m.pred_home,
-            awayScore: m.pred_away,
-            updatedAt: m.pred_updated_at ? new Date(m.pred_updated_at).toISOString() : null,
-          }
-        : null,
-    checkedInAt: m.checked_in_at ? new Date(m.checked_in_at).toISOString() : null,
-    predictionPoints: Number(m.prediction_points) || 0,
-  }));
+  const motmPolls = await queryAll<{
+    id: number;
+    match_id: number;
+    candidates_json: string[];
+    is_open: boolean;
+    points_reward: number;
+  }>(`SELECT * FROM motm_polls`);
+
+  const motmVotes = await queryAll<{
+    poll_id: number;
+    user_id: number;
+    player_index: number;
+  }>(`SELECT poll_id, user_id, player_index FROM motm_votes`);
+
+  const motmMap = new Map(motmPolls.map((p) => [p.match_id, p]));
+
+  const matches = rawMatches.map((m) => {
+    const poll = motmMap.get(m.id);
+    let motmPoll: {
+      id: number;
+      candidates: string[];
+      isOpen: boolean;
+      pointsReward: number;
+      myVote: number | null;
+      counts: number[] | null;
+      totalVotes: number;
+    } | null = null;
+
+    if (poll) {
+      const pVotes = motmVotes.filter((v) => v.poll_id === poll.id);
+      const myVoteRow = pVotes.find((v) => v.user_id === member.id);
+      const counts = Array(poll.candidates_json.length).fill(0);
+      for (const v of pVotes) {
+        if (v.player_index >= 0 && v.player_index < counts.length) counts[v.player_index]++;
+      }
+      motmPoll = {
+        id: poll.id,
+        candidates: poll.candidates_json,
+        isOpen: poll.is_open,
+        pointsReward: poll.points_reward,
+        myVote: myVoteRow ? myVoteRow.player_index : null,
+        counts: myVoteRow || !poll.is_open ? counts : null,
+        totalVotes: pVotes.length,
+      };
+    }
+
+    return {
+      id: m.id,
+      clubId: m.club_id,
+      clubName: m.club_name,
+      clubBadge: m.club_badge,
+      clubColor: m.club_color,
+      homeTeam: m.home_team,
+      awayTeam: m.away_team,
+      tournament: m.tournament,
+      location: m.location,
+      kickoffAt: new Date(m.kickoff_at).toISOString(),
+      status: m.status,
+      isClubViewing: Boolean(m.is_club_viewing),
+      homeScore: m.home_score,
+      awayScore: m.away_score,
+      predictionOpen: isPredictionOpen(m),
+      isClubMember: joinedClubIds.has(m.club_id),
+      prediction:
+        m.pred_home !== null && m.pred_away !== null
+          ? {
+              homeScore: m.pred_home,
+              awayScore: m.pred_away,
+              updatedAt: m.pred_updated_at ? new Date(m.pred_updated_at).toISOString() : null,
+            }
+          : null,
+      checkedInAt: m.checked_in_at ? new Date(m.checked_in_at).toISOString() : null,
+      predictionPoints: Number(m.prediction_points) || 0,
+      rsvpCount: Number(m.rsvp_count) || 0,
+      userRsvp: Boolean(m.user_rsvp),
+      motmPoll,
+    };
+  });
 
   const ledger = await queryAll<{
     id: number;
@@ -183,6 +239,49 @@ export async function GET() {
 
   const effectiveVipStatus = computeEffectiveVipStatus(member);
 
+  // Ensure legacy user also has a referral code
+  let referralCode = member.referral_code;
+  if (!referralCode) {
+    referralCode = generateReferralCode();
+    await query(`UPDATE users SET referral_code = $1 WHERE id = $2`, [
+      referralCode,
+      member.id,
+    ]);
+  }
+
+  const [achStatsRow, refStatsRow] = await Promise.all([
+    queryOne<{
+      attendance_count: number;
+      predictions_count: number;
+      exact_score_count: number;
+      perfect_quiz_count: number;
+    }>(
+      `SELECT
+         (SELECT COUNT(*)::int FROM checkins WHERE user_id = $1 AND cancelled_at IS NULL) AS attendance_count,
+         (SELECT COUNT(*)::int FROM predictions WHERE user_id = $1) AS predictions_count,
+         (SELECT COUNT(*)::int FROM point_ledger WHERE user_id = $1 AND type = 'prediction_exact' AND voided_at IS NULL) AS exact_score_count,
+         (SELECT COUNT(*)::int FROM quiz_submissions WHERE user_id = $1 AND total_questions > 0 AND correct_count = total_questions) AS perfect_quiz_count`,
+      [member.id]
+    ),
+    queryOne<{ invited_count: number; converted_count: number }>(
+      `SELECT
+         COUNT(*)::int AS invited_count,
+         COUNT(*) FILTER (WHERE referral_rewarded = TRUE)::int AS converted_count
+       FROM users WHERE referred_by_user_id = $1`,
+      [member.id]
+    ),
+  ]);
+
+  const achievements = computeAchievements({
+    attendanceCount: achStatsRow?.attendance_count ?? 0,
+    streak,
+    predictionsCount: achStatsRow?.predictions_count ?? 0,
+    exactScoreCount: achStatsRow?.exact_score_count ?? 0,
+    perfectQuizCount: achStatsRow?.perfect_quiz_count ?? 0,
+    referralsConverted: refStatsRow?.converted_count ?? 0,
+    vipActive: effectiveVipStatus === "active",
+  });
+
   return NextResponse.json({
     authenticated: true,
     user: {
@@ -202,9 +301,17 @@ export async function GET() {
         : null,
       vipPausedRemainingDays: member.vip_paused_remaining_days ?? 0,
       personalLinkPath: `/m/${member.access_token}`,
+      referralCode,
       hasPassword: Boolean(member.password_hash),
       createdAt: new Date(member.created_at).toISOString(),
     },
+    referrals: {
+      code: referralCode,
+      invitedCount: refStatsRow?.invited_count ?? 0,
+      convertedCount: refStatsRow?.converted_count ?? 0,
+      rewardPerFriend: settings.points_referral,
+    },
+    achievements,
     birthday: {
       birthDate,
       isBirthdayWindow: birthdayInfo.isBirthdayWindow,

@@ -38,7 +38,12 @@ export async function POST(request: Request) {
   const username = String(body.username ?? "").trim().toLowerCase().replace(/[^a-z0-9._-]/g, "");
   const displayName = String(body.displayName ?? username).trim().slice(0, 60);
   const password = String(body.password ?? "");
-  const role = body.role === "owner" ? "owner" : "scanner";
+  const role =
+    body.role === "owner"
+      ? "owner"
+      : body.role === "partner"
+      ? "partner"
+      : "scanner";
 
   if (username.length < 3 || username.length > 32) {
     return NextResponse.json(

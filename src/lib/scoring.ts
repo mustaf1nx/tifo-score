@@ -6,6 +6,7 @@ export interface ScoringSettings {
   points_outcome: number;
   points_exact_score: number;
   points_birthday: number;
+  points_referral: number;
   vip_price_kzt: number;
   streak_enabled: boolean;
   streak_3_multiplier: number;
@@ -13,6 +14,7 @@ export interface ScoringSettings {
   kaspi_pay_url: string;
   kaspi_phone: string;
   support_telegram: string;
+  telegram_chat_id: string;
 }
 
 export async function getScoringSettings(): Promise<ScoringSettings> {
@@ -29,6 +31,7 @@ export async function getScoringSettings(): Promise<ScoringSettings> {
     points_outcome: num("points_outcome", 3),
     points_exact_score: num("points_exact_score", 10),
     points_birthday: num("points_birthday", 20),
+    points_referral: num("points_referral", 10),
     vip_price_kzt: num("vip_price_kzt", 4990),
     streak_enabled: map.get("streak_enabled") === "1",
     streak_3_multiplier: num("streak_3_multiplier", 1.5),
@@ -36,6 +39,7 @@ export async function getScoringSettings(): Promise<ScoringSettings> {
     kaspi_pay_url: map.get("kaspi_pay_url") ?? "",
     kaspi_phone: map.get("kaspi_phone") ?? "",
     support_telegram: map.get("support_telegram") ?? "",
+    telegram_chat_id: map.get("telegram_chat_id") ?? "",
   };
 }
 
@@ -63,6 +67,12 @@ export async function updateScoringSettings(
     }
     if (patch.points_birthday !== undefined) {
       await upsert("points_birthday", String(patch.points_birthday));
+    }
+    if (patch.points_referral !== undefined) {
+      await upsert("points_referral", String(patch.points_referral));
+    }
+    if (patch.telegram_chat_id !== undefined) {
+      await upsert("telegram_chat_id", String(patch.telegram_chat_id).trim().slice(0, 64));
     }
     if (patch.vip_price_kzt !== undefined) {
       await upsert("vip_price_kzt", String(patch.vip_price_kzt));

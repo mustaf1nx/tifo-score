@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
 import {
   ArrowRight,
   CheckCircle2,
@@ -32,8 +33,17 @@ export function AuthGate({
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [consent, setConsent] = useState(true);
+  const [refCode, setRefCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(initialError ?? null);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const sp = new URLSearchParams(window.location.search);
+      const r = sp.get("ref");
+      if (r) setRefCode(r.trim().toUpperCase());
+    }
+  }, []);
 
   async function handleAuthSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -43,7 +53,7 @@ export function AuthGate({
       const res = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode, fullName, phone, password, consent }),
+        body: JSON.stringify({ mode, fullName, phone, password, consent, refCode }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -278,8 +288,15 @@ export function AuthGate({
                   className="mt-0.5 h-4 w-4 shrink-0 accent-[#da291c]"
                 />
                 <span>
-                  Я согласен(на) на обработку имени и номера телефона для работы
-                  карты участника, рейтинга и бонусной программы клуба.
+                  Я согласен(на) на обработку имени и номера телефона согласно{" "}
+                  <Link
+                    href="/privacy"
+                    target="_blank"
+                    className="underline text-zinc-200 hover:text-white"
+                  >
+                    политике конфиденциальности
+                  </Link>
+                  .{refCode ? ` (Приглашение: ${refCode})` : ""}
                 </span>
               </label>
             )}

@@ -709,10 +709,203 @@ export interface AdminAccount {
   id: number;
   username: string;
   display_name: string;
-  role: "owner" | "scanner";
+  role: "owner" | "scanner" | "partner";
   is_active: boolean;
   created_at: string;
   last_login_at: string | null;
+}
+
+export interface AdminPartnerRedemption {
+  id: number;
+  partnerUsername: string;
+  fullName: string;
+  cardCode: string | null;
+  bonusNote: string;
+  redeemedAt: string;
+}
+
+export function AdminAnalyticsPanel({
+  stats,
+  analytics,
+  matches,
+  clubs,
+  partnerRedemptions,
+}: {
+  stats: {
+    totalUsers: number;
+    vipIntentCount: number;
+    activeVipCount: number;
+    totalRevenueKzt: number;
+  };
+  analytics: {
+    retentionRate: number;
+    returningFans: number;
+    totalAttendees: number;
+    totalRsvps: number;
+  };
+  matches: Array<{
+    id: number;
+    home_team: string;
+    away_team: string;
+    checkin_count: number;
+    rsvp_count?: number;
+    prediction_count: number;
+  }>;
+  clubs: AdminClub[];
+  partnerRedemptions: AdminPartnerRedemption[];
+}) {
+  const maxAttendance = Math.max(
+    1,
+    ...matches.map((m) => Math.max(m.checkin_count, m.rsvp_count ?? 0, m.prediction_count))
+  );
+  const maxClubMembers = Math.max(1, ...clubs.map((c) => c.member_count ?? 0));
+  const vipConv =
+    stats.totalUsers > 0
+      ? Math.round((stats.activeVipCount / stats.totalUsers) * 100)
+      : 0;
+
+  return (
+    <div className="space-y-5">
+      {/* KPI Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <div className="rounded-2xl border border-white/10 bg-[#13161d] p-3.5">
+          <div className="text-[11px] text-zinc-400">Возвращаемость</div>
+          <div className="mt-1 text-2xl font-black text-emerald-400">
+            {analytics.retentionRate}%
+          </div>
+          <div className="text-[10px] text-zinc-500">
+            {analytics.returningFans} из {analytics.totalAttendees} пришли 2+ раза
+          </div>
+        </div>
+        <div className="rounded-2xl border border-amber-400/25 bg-[#13161d] p-3.5">
+          <div className="text-[11px] text-zinc-400">Конверсия в VIP</div>
+          <div className="mt-1 text-2xl font-black text-amber-300">{vipConv}%</div>
+          <div className="text-[10px] text-zinc-500">
+            {stats.activeVipCount} акт. / {stats.vipIntentCount} заявок
+          </div>
+        </div>
+        <div className="rounded-2xl border border-emerald-500/25 bg-[#13161d] p-3.5">
+          <div className="text-[11px] text-zinc-400">Выручка VIP</div>
+          <div className="mt-1 text-xl font-black text-white">
+            {stats.totalRevenueKzt.toLocaleString("ru-RU")} ₸
+          </div>
+          <div className="text-[10px] text-zinc-500">подтверждённые оплаты</div>
+        </div>
+        <div className="rounded-2xl border border-sky-500/25 bg-[#13161d] p-3.5">
+          <div className="text-[11px] text-zinc-400">RSVP (пойдут)</div>
+          <div className="mt-1 text-2xl font-black text-sky-400">
+            {analytics.totalRsvps}
+          </div>
+          <div className="text-[10px] text-zinc-500">отметок «Я приду»</div>
+        </div>
+      </div>
+
+      {/* Match Attendance & RSVP Bar Chart */}
+      <div className="rounded-3xl border border-white/10 bg-[#13161d] p-5 space-y-4">
+        <h3 className="text-sm font-extrabold text-white">
+          Посещаемость, RSVP и прогнозы по матчам
+        </h3>
+        <div className="space-y-4">
+          {matches.map((m) => (
+            <div key={m.id} className="space-y-1.5">
+              <div className="flex justify-between text-xs font-bold text-white">
+                <span>
+                  {m.home_team} — {m.away_team}
+                </span>
+                <span className="text-zinc-400 font-normal">
+                  Пришли: <b className="text-emerald-300">{m.checkin_count}</b> · RSVP:{" "}
+                  <b className="text-sky-300">{m.rsvp_count ?? 0}</b> · Прогнозы:{" "}
+                  <b className="text-amber-300">{m.prediction_count}</b>
+                </span>
+              </div>
+              <div className="space-y-1">
+                <div className="h-2 rounded-full bg-white/5 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-emerald-400"
+                    style={{
+                      width: `${Math.round((m.checkin_count / maxAttendance) * 100)}%`,
+                    }}
+                  />
+                </div>
+                <div className="h-2 rounded-full bg-white/5 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-sky-400"
+                    style={{
+                      width: `${Math.round(((m.rsvp_count ?? 0) / maxAttendance) * 100)}%`,
+                    }}
+                  />
+                </div>
+                <div className="h-2 rounded-full bg-white/5 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-amber-400"
+                    style={{
+                      width: `${Math.round((m.prediction_count / maxAttendance) * 100)}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Club Distribution */}
+      <div className="rounded-3xl border border-white/10 bg-[#13161d] p-5 space-y-3">
+        <h3 className="text-sm font-extrabold text-white">
+          Распределение по сообществам
+        </h3>
+        <div className="space-y-3">
+          {clubs.map((c) => {
+            const cnt = c.member_count ?? 0;
+            return (
+              <div key={c.id} className="space-y-1">
+                <div className="flex justify-between text-xs">
+                  <span className="font-bold text-white">{c.name}</span>
+                  <span className="font-bold text-zinc-300">{cnt} чел.</span>
+                </div>
+                <div className="h-2.5 rounded-full bg-white/5 overflow-hidden">
+                  <div
+                    className="h-full rounded-full"
+                    style={{
+                      width: `${Math.round((cnt / maxClubMembers) * 100)}%`,
+                      backgroundColor: c.accent_color,
+                    }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Partner Discount Logs */}
+      <div className="rounded-3xl border border-white/10 bg-[#13161d] p-5 space-y-3">
+        <h3 className="text-sm font-extrabold text-white">
+          Использования VIP-скидок у партнёров ({partnerRedemptions.length})
+        </h3>
+        {partnerRedemptions.length === 0 ? (
+          <div className="py-4 text-center text-xs text-zinc-500">
+            Пока партнёры не фиксировали списания скидок.
+          </div>
+        ) : (
+          <div className="divide-y divide-white/8">
+            {partnerRedemptions.slice(0, 20).map((pr) => (
+              <div key={pr.id} className="flex items-center justify-between gap-2 py-2 text-xs">
+                <div>
+                  <b className="text-white">{pr.fullName}</b>{" "}
+                  <span className="text-zinc-400">({pr.cardCode || "без карты"})</span>
+                  <div className="text-[11px] text-zinc-500">{pr.bonusNote}</div>
+                </div>
+                <span className="font-mono text-[11px] text-sky-300">
+                  @{pr.partnerUsername}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
 }
 
 export function AdminAccountsCard({
@@ -730,7 +923,7 @@ export function AdminAccountsCard({
     username: "",
     displayName: "",
     password: "",
-    role: "scanner" as "owner" | "scanner",
+    role: "scanner" as "owner" | "scanner" | "partner",
   });
 
   async function handleCreate(e: React.FormEvent) {
@@ -797,10 +990,16 @@ export function AdminAccountsCard({
                   className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
                     a.role === "owner"
                       ? "bg-amber-400/20 text-amber-300"
+                      : a.role === "partner"
+                      ? "bg-emerald-500/20 text-emerald-300"
                       : "bg-sky-500/20 text-sky-300"
                   }`}
                 >
-                  {a.role === "owner" ? "Владелец" : "Сканер"}
+                  {a.role === "owner"
+                    ? "Владелец"
+                    : a.role === "partner"
+                    ? "Партнёр"
+                    : "Сканер"}
                 </span>
                 {!a.is_active && (
                   <span className="rounded bg-red-500/20 px-1.5 py-0.5 text-[10px] text-red-300">
@@ -859,11 +1058,15 @@ export function AdminAccountsCard({
           <select
             value={form.role}
             onChange={(e) =>
-              setForm({ ...form, role: e.target.value as "owner" | "scanner" })
+              setForm({
+                ...form,
+                role: e.target.value as "owner" | "scanner" | "partner",
+              })
             }
             className="rounded-xl border border-white/10 bg-[#13161d] px-3 py-2 text-xs text-white"
           >
             <option value="scanner">Сканер (только вход и подарки)</option>
+            <option value="partner">Партнёр (проверка VIP и списание скидки)</option>
             <option value="owner">Владелец (полный доступ)</option>
           </select>
         </div>

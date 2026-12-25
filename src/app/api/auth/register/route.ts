@@ -3,6 +3,7 @@ import { queryOne } from "@/lib/db";
 import {
   createMemberSession,
   generateAccessToken,
+  generateReferralCode,
   normalizePhone,
   UserRecord,
 } from "@/lib/auth";
@@ -141,14 +142,25 @@ export async function POST(request: Request) {
 
     const passwordHash = await hashPassword(password);
     const accessToken = generateAccessToken();
+    const referralCode = generateReferralCode();
+    const refInput = String(body.refCode ?? "").trim().toUpperCase().slice(0, 16);
+    let referredByUserId: number | null = null;
+    if (refInput) {
+      const refUser = await queryOne<{ id: number }>(
+        `SELECT id FROM users WHERE UPPER(referral_code) = $1`,
+        [refInput]
+      );
+      if (refUser) referredByUserId = refUser.id;
+    }
+
     const lowerName = fullName.toLowerCase();
     const isTest = lowerName.includes("тест") || lowerName.includes("test");
 
     const created = await queryOne<{ id: number }>(
-      `INSERT INTO users (full_name, phone_raw, phone_normalized, access_token, password_hash, consent_accepted_at, password_updated_at, is_test)
-       VALUES ($1, $2, $3, $4, $5, NOW(), NOW(), $6)
+      `INSERT INTO users (full_name, phone_raw, phone_normalized, access_token, referral_code, referred_by_user_id, password_hash, consent_accepted_at, password_updated_at, is_test)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW(), $8)
        RETURNING id`,
-      [fullName, phoneRaw, phoneNormalized, accessToken, passwordHash, isTest]
+      [fullName, phoneRaw, phoneNormalized, accessToken, referralCode, referredByUserId, passwordHash, isTest]
     );
 
     await createMemberSession(created!.id, { ip, userAgent });

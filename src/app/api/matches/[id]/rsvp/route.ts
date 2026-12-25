@@ -1,0 +1,51 @@
+import { NextResponse } from "next/server";
+import { query, queryOne } from "@/lib/db";
+import { getCurrentMember } from "@/lib/auth";
+
+export async function POST(
+  _request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const member = await getCurrentMember();
+  if (!member) {
+    return NextResponse.json({ error: "Требуется регистрация" }, { status: 401 });
+  }
+
+  const { id } = await context.params;
+  const matchId = Number(id);
+  if (!Number.isInteger(matchId) || matchId <= 0) {
+    return NextResponse.json({ error: "Некорректный ID матча" }, { status: 400 });
+  }
+
+  const match = await queryOne<{ id: number; status: string }>(
+    `SELECT id, status FROM matches WHERE id = $1`,
+    [matchId]
+  );
+  if (!match) {
+    return NextResponse.json({ error: "Матч не найден" }, { status: 404 });
+  }
+
+  const existing = await queryOne<{ id: number }>(
+    `SELECT id FROM match_rsvps WHERE user_id = $1 AND match_id = $2`,
+    [member.id, matchId]
+  );
+
+  let going = false;
+  if (existing) {
+    await query(`DELETE FROM match_rsvps WHERE id = $1`, [existing.id]);
+    going = false;
+  } else {
+    await query(
+      `INSERT INTO match_rsvps (user_id, match_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+      [member.id, matchId]
+    );
+    going = true;
+  }
+
+  const cntRow = await queryOne<{ cnt: number }>(
+    `SELECT COUNT(*)::int AS cnt FROM match_rsvps WHERE match_id = $1`,
+    [matchId]
+  );
+
+  return NextResponse.json({ ok: true, matchId, going, rsvpCount: cntRow?.cnt ?? 0 });
+}

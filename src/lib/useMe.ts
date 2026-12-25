@@ -23,7 +23,9 @@ export interface LedgerItem {
     | "prediction_exact"
     | "manual_adjustment"
     | "quiz"
-    | "birthday";
+    | "birthday"
+    | "referral"
+    | "motm";
   points: number;
   multiplier: number;
   note: string;
@@ -47,9 +49,23 @@ export interface MeData {
     vipExpiresAt: string | null;
     vipPausedRemainingDays: number;
     personalLinkPath: string;
+    referralCode?: string;
     hasPassword?: boolean;
     createdAt: string;
   };
+  referrals?: {
+    code: string;
+    invitedCount: number;
+    convertedCount: number;
+    rewardPerFriend: number;
+  };
+  achievements?: Array<{
+    id: string;
+    emoji: string;
+    title: string;
+    description: string;
+    unlocked: boolean;
+  }>;
   birthday: {
     birthDate: string | null;
     isBirthdayWindow: boolean;
@@ -81,6 +97,7 @@ export interface MeData {
     points_outcome: number;
     points_exact_score: number;
     points_birthday: number;
+    points_referral: number;
     vip_price_kzt: number;
     streak_enabled: boolean;
     streak_3_multiplier: number;
@@ -88,6 +105,7 @@ export interface MeData {
     kaspi_pay_url: string;
     kaspi_phone: string;
     support_telegram: string;
+    telegram_chat_id: string;
   };
 }
 

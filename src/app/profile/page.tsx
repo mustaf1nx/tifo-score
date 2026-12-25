@@ -30,6 +30,8 @@ const TYPE_LABELS: Record<string, string> = {
   manual_adjustment: "Корректировка",
   quiz: "Квиз / опрос",
   birthday: "День рождения 🎂",
+  referral: "Реферальный бонус 🤝",
+  motm: "Игрок матча ⭐",
 };
 
 function formatDateTime(raw: string): string {
@@ -465,6 +467,94 @@ export default function ProfilePage() {
               : `Хочу в VIP (${data.settings.vip_price_kzt.toLocaleString("ru-RU")} ₸/мес)`}
           </span>
         </Link>
+
+        {/* Achievements / Badges */}
+        {data.achievements && data.achievements.length > 0 && (
+          <section className="rounded-3xl border border-white/10 bg-[#13161d] p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-extrabold text-white">Достижения</h3>
+              <span className="text-xs font-bold text-amber-300">
+                {data.achievements.filter((a) => a.unlocked).length} /{" "}
+                {data.achievements.length}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {data.achievements.map((a) => (
+                <div
+                  key={a.id}
+                  className={`rounded-2xl border p-2.5 flex items-center gap-2.5 ${
+                    a.unlocked
+                      ? "border-amber-400/30 bg-amber-400/8"
+                      : "border-white/5 bg-[#0b0d12] opacity-50"
+                  }`}
+                >
+                  <span className="text-xl shrink-0">{a.emoji}</span>
+                  <div className="min-w-0">
+                    <div className="truncate text-[11px] font-bold text-white">
+                      {a.title}
+                    </div>
+                    <div className="line-clamp-1 text-[10px] text-zinc-400">
+                      {a.description}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Referral Program Card */}
+        {data.referrals && (
+          <section className="rounded-3xl border border-emerald-500/25 bg-[#13161d] p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-extrabold text-white">
+                  🤝 Приведи друга (+{data.referrals.rewardPerFriend} б.)
+                </h3>
+                <p className="mt-0.5 text-xs text-zinc-400">
+                  Когда друг придёт на свой первый просмотр — оба получите по{" "}
+                  <b className="text-emerald-300">
+                    +{data.referrals.rewardPerFriend} баллов
+                  </b>
+                  !
+                </p>
+              </div>
+              <div className="text-right shrink-0 text-[11px] text-zinc-400">
+                <div>
+                  Приглашено: <b className="text-white">{data.referrals.invitedCount}</b>
+                </div>
+                <div>
+                  Пришли: <b className="text-emerald-300">{data.referrals.convertedCount}</b>
+                </div>
+              </div>
+            </div>
+
+            {(() => {
+              const refUrl =
+                typeof window !== "undefined"
+                  ? `${window.location.origin}/?ref=${data.referrals!.code}`
+                  : `/?ref=${data.referrals!.code}`;
+              return (
+                <div className="flex items-center gap-2">
+                  <div className="flex-1 truncate rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2 text-[11px] font-mono text-zinc-300">
+                    {refUrl}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(refUrl);
+                      setCopied(true);
+                      setTimeout(() => setCopied(false), 2000);
+                    }}
+                    className="shrink-0 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-500"
+                  >
+                    Копировать
+                  </button>
+                </div>
+              );
+            })()}
+          </section>
+        )}
 
         {/* Birthday Card (Stage 2) */}
         <div className="rounded-3xl border border-white/10 bg-[#13161d] p-4 space-y-3">

@@ -142,11 +142,43 @@ export async function POST(request: Request) {
         [user!.id, match.id, match.club_id, checkinId, pointsAwarded, multiplier, note]
       );
 
+      // Referral bonus: on the invited friend's FIRST check-in, reward BOTH friend & referrer!
+      let referralBonusAwarded = 0;
+      if (
+        user!.referred_by_user_id &&
+        !user!.referral_rewarded &&
+        settings.points_referral > 0
+      ) {
+        const refPts = settings.points_referral;
+        await client.query(
+          `UPDATE users SET referral_rewarded = TRUE WHERE id = $1`,
+          [user!.id]
+        );
+        await client.query(
+          `INSERT INTO point_ledger (user_id, match_id, club_id, type, points, multiplier, note, created_by)
+           VALUES ($1, $2, $3, 'referral', $4, 1, $5, 'system')`,
+          [
+            user!.referred_by_user_id,
+            match.id,
+            match.club_id,
+            refPts,
+            `Бонус за приглашение друга: ${user!.full_name}`,
+          ]
+        );
+        await client.query(
+          `INSERT INTO point_ledger (user_id, match_id, club_id, type, points, multiplier, note, created_by)
+           VALUES ($1, $2, $3, 'referral', $4, 1, 'Приветственный бонус по приглашению друга', 'system')`,
+          [user!.id, match.id, match.club_id, refPts]
+        );
+        referralBonusAwarded = refPts;
+      }
+
       return {
         status: "checked_in" as const,
         checkinId,
         scannedAt: new Date(insRes.rows[0].scanned_at).toISOString(),
         pointsAwarded,
+        referralBonusAwarded,
         multiplier,
         streak,
       };

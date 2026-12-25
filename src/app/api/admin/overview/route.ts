@@ -15,6 +15,67 @@ export async function GET() {
     return NextResponse.json({ error: "Доступ только для администратора" }, { status: 401 });
   }
 
+  // Restricted partner view: only partner redemption logs (no phones, no revenue, no user management)
+  if (currentAdmin.role === "partner") {
+    const partnerLogs = await queryAll<{
+      id: number;
+      bonus_note: string;
+      redeemed_at: string | Date;
+      full_name: string;
+      card_code: string | null;
+    }>(
+      `SELECT pr.id, pr.bonus_note, pr.redeemed_at, u.full_name, u.card_code
+       FROM partner_redemptions pr
+       JOIN users u ON u.id = pr.user_id
+       WHERE pr.partner_admin_id = $1
+       ORDER BY pr.id DESC LIMIT 50`,
+      [currentAdmin.id]
+    );
+    return NextResponse.json({
+      authenticated: true,
+      currentAdmin: {
+        id: currentAdmin.id,
+        username: currentAdmin.username,
+        displayName: currentAdmin.display_name,
+        role: currentAdmin.role,
+      },
+      stats: {
+        totalUsers: 0,
+        cardsIssued: 0,
+        activeCheckins: partnerLogs.length,
+        totalPredictions: 0,
+        vipIntentCount: 0,
+        activeVipCount: 0,
+        pendingGiftsCount: 0,
+        pendingPaymentsCount: 0,
+        totalRevenueKzt: 0,
+      },
+      clubs: [],
+      matches: [],
+      users: [],
+      recentCheckins: [],
+      recentLedger: [],
+      vipLeads: [],
+      gifts: [],
+      giftRedemptions: [],
+      partnerBonuses: [],
+      partnerRedemptions: partnerLogs.map((l) => ({
+        id: l.id,
+        partnerUsername: currentAdmin.username,
+        fullName: l.full_name.split(" ")[0],
+        cardCode: l.card_code,
+        bonusNote: l.bonus_note,
+        redeemedAt: new Date(l.redeemed_at).toISOString(),
+      })),
+      quizzes: [],
+      upcomingBirthdays: [],
+      vipPayments: [],
+      adminUsers: [],
+      analytics: { retentionRate: 0, returningFans: 0, totalAttendees: 0, totalRsvps: 0 },
+      settings: await getScoringSettings(),
+    });
+  }
+
   // Restricted scanner view: no phones, no revenue, no payments, no admin list, no deletions
   if (currentAdmin.role === "scanner") {
     const [matchesRaw, recentCheckins] = await Promise.all([
@@ -129,6 +190,8 @@ export async function GET() {
     quizQuestions,
     vipPaymentsRaw,
     adminUsersRaw,
+    motmPollsRaw,
+    partnerRedemptionsRaw,
   ] = await Promise.all([
     queryAll<{
       id: number;
@@ -162,13 +225,15 @@ export async function GET() {
       club_badge: string;
       checkin_count: number;
       prediction_count: number;
+      rsvp_count: number;
     }>(
       `SELECT
          m.*,
          c.name AS club_name,
          c.badge_text AS club_badge,
          (SELECT COUNT(*)::int FROM checkins ch WHERE ch.match_id = m.id AND ch.cancelled_at IS NULL) AS checkin_count,
-         (SELECT COUNT(*)::int FROM predictions p WHERE p.match_id = m.id) AS prediction_count
+         (SELECT COUNT(*)::int FROM predictions p WHERE p.match_id = m.id) AS prediction_count,
+         (SELECT COUNT(*)::int FROM match_rsvps r WHERE r.match_id = m.id) AS rsvp_count
        FROM matches m
        JOIN clubs c ON c.id = m.club_id
        ORDER BY m.kickoff_at DESC, m.id DESC`
@@ -399,6 +464,30 @@ export async function GET() {
        FROM admin_users
        ORDER BY CASE WHEN role = 'owner' THEN 0 ELSE 1 END, id ASC`
     ),
+    queryAll<{
+      id: number;
+      match_id: number;
+      candidates_json: string[];
+      is_open: boolean;
+      points_reward: number;
+      votes_count: number;
+    }>(
+      `SELECT p.*, (SELECT COUNT(*)::int FROM motm_votes v WHERE v.poll_id = p.id) AS votes_count
+       FROM motm_polls p`
+    ),
+    queryAll<{
+      id: number;
+      partner_username: string;
+      bonus_note: string;
+      redeemed_at: string | Date;
+      full_name: string;
+      card_code: string | null;
+    }>(
+      `SELECT pr.id, pr.partner_username, pr.bonus_note, pr.redeemed_at, u.full_name, u.card_code
+       FROM partner_redemptions pr
+       JOIN users u ON u.id = pr.user_id
+       ORDER BY pr.id DESC LIMIT 60`
+    ),
   ]);
 
   const clubMap = new Map<number, Array<{ id: number; name: string; badge_text: string }>>();
@@ -466,12 +555,31 @@ export async function GET() {
       isVipActive: u.vipStatus === "active",
     }));
 
-  const matches = matchesRaw.map((m) => ({
-    ...m,
-    kickoff_at: new Date(m.kickoff_at).toISOString(),
-    scored_at: m.scored_at ? new Date(m.scored_at).toISOString() : null,
-    prediction_open: isPredictionOpen(m),
-  }));
+  const motmByMatch = new Map(motmPollsRaw.map((p) => [p.match_id, p]));
+  const matches = matchesRaw.map((m) => {
+    const mp = motmByMatch.get(m.id);
+    return {
+      ...m,
+      kickoff_at: new Date(m.kickoff_at).toISOString(),
+      scored_at: m.scored_at ? new Date(m.scored_at).toISOString() : null,
+      prediction_open: isPredictionOpen(m),
+      motm_poll: mp
+        ? {
+            id: mp.id,
+            candidates: mp.candidates_json,
+            isOpen: mp.is_open,
+            pointsReward: mp.points_reward,
+            votesCount: mp.votes_count,
+          }
+        : null,
+    };
+  });
+
+  const totalAttendees = users.filter((u) => u.attendanceCount >= 1).length;
+  const returningFans = users.filter((u) => u.attendanceCount >= 2).length;
+  const retentionRate =
+    totalAttendees > 0 ? Math.round((returningFans / totalAttendees) * 100) : 0;
+  const totalRsvps = matches.reduce((s, m) => s + (m.rsvp_count ?? 0), 0);
 
   const stats = {
     totalUsers: users.length,
@@ -538,6 +646,20 @@ export async function GET() {
       questions: questionsMap.get(q.id) ?? [],
     })),
     upcomingBirthdays,
+    partnerRedemptions: partnerRedemptionsRaw.map((l) => ({
+      id: l.id,
+      partnerUsername: l.partner_username,
+      fullName: l.full_name,
+      cardCode: l.card_code,
+      bonusNote: l.bonus_note,
+      redeemedAt: new Date(l.redeemed_at).toISOString(),
+    })),
+    analytics: {
+      retentionRate,
+      returningFans,
+      totalAttendees,
+      totalRsvps,
+    },
     vipPayments: vipPaymentsRaw.map((p) => ({
       id: p.id,
       userId: p.user_id,

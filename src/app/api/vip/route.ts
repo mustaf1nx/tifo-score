@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { query, queryOne } from "@/lib/db";
 import { computeEffectiveVipStatus, getCurrentMember } from "@/lib/auth";
 import { getScoringSettings } from "@/lib/scoring";
+import { sendTelegramAlert } from "@/lib/telegram";
 
 export async function POST(request: Request) {
   const member = await getCurrentMember();
@@ -81,6 +82,10 @@ export async function POST(request: Request) {
        VALUES ($1, $2, $3)
        ON CONFLICT (user_id) DO NOTHING`,
       [member.id, settings.vip_price_kzt, referenceNote || "Отправлена оплата VIP"]
+    );
+
+    void sendTelegramAlert(
+      `💳 <b>Новая оплата VIP</b>\nУчастник: ${member.full_name} (${member.card_code || "без карты"})\nСумма: <b>${amountKzt.toLocaleString("ru-RU")} ₸</b> (${months} мес.)\n${referenceNote ? `Комментарий: ${referenceNote}` : ""}`
     );
 
     return NextResponse.json({

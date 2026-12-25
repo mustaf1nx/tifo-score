@@ -26,6 +26,17 @@ export interface MatchItem {
   } | null;
   checkedInAt: string | null;
   predictionPoints?: number;
+  rsvpCount?: number;
+  userRsvp?: boolean;
+  motmPoll?: {
+    id: number;
+    candidates: string[];
+    isOpen: boolean;
+    pointsReward: number;
+    myVote: number | null;
+    counts: number[] | null;
+    totalVotes: number;
+  } | null;
 }
 
 interface MatchPredictionCardProps {
@@ -76,6 +87,8 @@ export function MatchPredictionCard({
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(
     null
   );
+  const [rsvpBusy, setRsvpBusy] = useState(false);
+  const [motmBusy, setMotmBusy] = useState(false);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   useEffect(() => {
@@ -122,6 +135,30 @@ export function MatchPredictionCard({
       await onJoinClub(match.clubId);
     } finally {
       setJoining(false);
+    }
+  }
+
+  async function handleToggleRsvp() {
+    setRsvpBusy(true);
+    try {
+      const res = await fetch(`/api/matches/${match.id}/rsvp`, { method: "POST" });
+      if (res.ok) await onSaved();
+    } finally {
+      setRsvpBusy(false);
+    }
+  }
+
+  async function handleVoteMotm(playerIndex: number) {
+    setMotmBusy(true);
+    try {
+      const res = await fetch(`/api/matches/${match.id}/motm`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ playerIndex }),
+      });
+      if (res.ok) await onSaved();
+    } finally {
+      setMotmBusy(false);
     }
   }
 
@@ -197,6 +234,87 @@ export function MatchPredictionCard({
             <div className="text-zinc-400">исход</div>
           </div>
         </div>
+
+        {/* RSVP Bar ("Я приду на просмотр") */}
+        {match.status !== "finished" && (
+          <div className="flex items-center justify-between gap-2 rounded-2xl border border-white/8 bg-[#0d1016] px-3.5 py-2.5">
+            <div className="text-xs text-zinc-300">
+              Идут на просмотр:{" "}
+              <b className="text-white">{match.rsvpCount ?? 0}</b>
+            </div>
+            <button
+              type="button"
+              disabled={rsvpBusy}
+              onClick={handleToggleRsvp}
+              className={`rounded-xl px-3.5 py-2 text-xs font-bold transition active:scale-95 disabled:opacity-60 ${
+                match.userRsvp
+                  ? "border border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                  : "bg-white/10 text-white hover:bg-white/15"
+              }`}
+            >
+              {match.userRsvp ? "✓ Я приду" : "Я приду"}
+            </button>
+          </div>
+        )}
+
+        {/* MOTM Voting */}
+        {match.motmPoll && (
+          <div className="rounded-2xl border border-amber-400/20 bg-[#0d1016] p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-extrabold text-amber-300">
+                ⭐ Игрок матча (MOTM)
+              </span>
+              <span className="text-[11px] text-zinc-400">
+                {match.motmPoll.myVote !== null
+                  ? `Голосов: ${match.motmPoll.totalVotes}`
+                  : match.motmPoll.pointsReward > 0
+                  ? `+${match.motmPoll.pointsReward} б. за голос`
+                  : "Голосование"}
+              </span>
+            </div>
+
+            <div className="space-y-1.5">
+              {match.motmPoll.candidates.map((player, idx) => {
+                const isMyVote = match.motmPoll!.myVote === idx;
+                const count = match.motmPoll!.counts ? match.motmPoll!.counts[idx] ?? 0 : 0;
+                const pct =
+                  match.motmPoll!.counts && match.motmPoll!.totalVotes > 0
+                    ? Math.round((count / match.motmPoll!.totalVotes) * 100)
+                    : null;
+                const canVote = match.motmPoll!.isOpen && match.motmPoll!.myVote === null;
+
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    disabled={!canVote || motmBusy}
+                    onClick={() => handleVoteMotm(idx)}
+                    className={`relative w-full overflow-hidden rounded-xl border px-3 py-2 text-left text-xs transition ${
+                      isMyVote
+                        ? "border-amber-400 bg-amber-400/15 text-amber-200 font-bold"
+                        : "border-white/8 bg-[#13161d] text-zinc-200 hover:border-white/20"
+                    }`}
+                  >
+                    {pct !== null && (
+                      <div
+                        className="pointer-events-none absolute inset-y-0 left-0 bg-amber-400/12"
+                        style={{ width: `${pct}%` }}
+                      />
+                    )}
+                    <div className="relative flex items-center justify-between gap-2">
+                      <span>{player}</span>
+                      {pct !== null && (
+                        <span className="font-mono text-[11px] font-bold">
+                          {pct}% ({count})
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Prediction Section */}
         {!match.isClubMember ? (

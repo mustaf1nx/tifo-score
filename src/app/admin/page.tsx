@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   AlertTriangle,
   ArrowLeft,
+  BarChart3,
   CheckCircle2,
   Copy,
   Crown,
@@ -32,12 +33,14 @@ import { QrScannerWidget } from "@/components/QrScannerWidget";
 import {
   AdminAccount,
   AdminAccountsCard,
+  AdminAnalyticsPanel,
   AdminBirthday,
   AdminBirthdaysCard,
   AdminClub,
   AdminClubsCard,
   AdminGift,
   AdminPartner,
+  AdminPartnerRedemption,
   AdminQuiz,
   AdminQuizzesPanel,
   AdminRedemption,
@@ -52,7 +55,7 @@ interface AdminOverview {
     id: number;
     username: string;
     displayName: string;
-    role: "owner" | "scanner";
+    role: "owner" | "scanner" | "partner";
   };
   adminUsers: AdminAccount[];
   stats: {
@@ -83,6 +86,14 @@ interface AdminOverview {
     club_name: string;
     checkin_count: number;
     prediction_count: number;
+    rsvp_count?: number;
+    motm_poll?: {
+      id: number;
+      candidates: string[];
+      isOpen: boolean;
+      pointsReward: number;
+      votesCount: number;
+    } | null;
   }>;
   users: Array<{
     id: number;
@@ -147,12 +158,20 @@ interface AdminOverview {
   partnerBonuses: AdminPartner[];
   quizzes: AdminQuiz[];
   upcomingBirthdays: AdminBirthday[];
+  partnerRedemptions?: AdminPartnerRedemption[];
+  analytics?: {
+    retentionRate: number;
+    returningFans: number;
+    totalAttendees: number;
+    totalRsvps: number;
+  };
   vipPayments: AdminVipPayment[];
   settings: {
     points_attendance: number;
     points_outcome: number;
     points_exact_score: number;
     points_birthday: number;
+    points_referral: number;
     vip_price_kzt: number;
     streak_enabled: boolean;
     streak_3_multiplier: number;
@@ -160,6 +179,7 @@ interface AdminOverview {
     kaspi_pay_url: string;
     kaspi_phone: string;
     support_telegram: string;
+    telegram_chat_id: string;
   };
 }
 
@@ -233,7 +253,7 @@ export default function AdminPage() {
   const [loggingIn, setLoggingIn] = useState(false);
 
   const [tab, setTab] = useState<
-    "scanner" | "matches" | "users" | "rewards" | "quizzes" | "ledger" | "settings"
+    "scanner" | "matches" | "users" | "rewards" | "quizzes" | "analytics" | "ledger" | "settings"
   >("scanner");
   const [selectedMatchId, setSelectedMatchId] = useState<number>(1);
   const [scanBusy, setScanBusy] = useState(false);
@@ -263,6 +283,7 @@ export default function AdminPage() {
     points_outcome: "3",
     points_exact_score: "10",
     points_birthday: "20",
+    points_referral: "10",
     vip_price_kzt: "4990",
     streak_enabled: false,
     streak_3_multiplier: "1.5",
@@ -270,7 +291,17 @@ export default function AdminPage() {
     kaspi_pay_url: "",
     kaspi_phone: "",
     support_telegram: "",
+    telegram_chat_id: "",
   });
+  const [partnerResult, setPartnerResult] = useState<{
+    vipActive: boolean;
+    fullName: string;
+    cardCode: string | null;
+    usedTodayCount: number;
+    code: string;
+    recorded: boolean;
+  } | null>(null);
+  const [motmDraft, setMotmDraft] = useState<Record<number, string>>({});
   const [settingsSaved, setSettingsSaved] = useState(false);
   const [toast, setToast] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [adjustModal, setAdjustModal] = useState<{
@@ -319,6 +350,7 @@ export default function AdminPage() {
           points_outcome: String(json.settings.points_outcome),
           points_exact_score: String(json.settings.points_exact_score),
           points_birthday: String(json.settings.points_birthday ?? 20),
+          points_referral: String(json.settings.points_referral ?? 10),
           vip_price_kzt: String(json.settings.vip_price_kzt),
           streak_enabled: json.settings.streak_enabled,
           streak_3_multiplier: String(json.settings.streak_3_multiplier),
@@ -326,6 +358,7 @@ export default function AdminPage() {
           kaspi_pay_url: json.settings.kaspi_pay_url ?? "",
           kaspi_phone: json.settings.kaspi_phone ?? "",
           support_telegram: json.settings.support_telegram ?? "",
+          telegram_chat_id: json.settings.telegram_chat_id ?? "",
         });
       }
     } finally {
@@ -364,7 +397,68 @@ export default function AdminPage() {
     setData(null);
   }
 
+  async function handlePartnerVerify(code: string, record = false) {
+    setScanBusy(true);
+    try {
+      const res = await fetch("/api/partner/scan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, record, bonusNote: "Скидка VIP-партнёра" }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        playBeep("err");
+        notify("err", json.error || "Карта не найдена");
+        setPartnerResult(null);
+        return;
+      }
+      playBeep(json.vipActive ? "ok" : "dup");
+      setPartnerResult({
+        vipActive: json.vipActive,
+        fullName: json.member.fullName,
+        cardCode: json.member.cardCode,
+        usedTodayCount: json.usedTodayCount,
+        code,
+        recorded: Boolean(json.recorded),
+      });
+      if (json.recorded) {
+        notify("ok", "Списание VIP-скидки зафиксировано!");
+        await loadOverview();
+      }
+    } finally {
+      setScanBusy(false);
+    }
+  }
+
+  async function handleSaveMotm(matchId: number) {
+    const raw = (motmDraft[matchId] ?? "").trim();
+    const candidates = raw.split(",").map((s) => s.trim()).filter(Boolean);
+    const res = await fetch(`/api/admin/matches/${matchId}/motm`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ candidates, isOpen: true, pointsReward: 2 }),
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      notify("err", json.error || "Ошибка MOTM");
+      return;
+    }
+    notify("ok", "Голосование «Игрок матча» запущено!");
+    await loadOverview();
+  }
+
+  async function handleTestTelegram() {
+    const res = await fetch("/api/admin/telegram/test", { method: "POST" });
+    const json = await res.json();
+    if (res.ok) notify("ok", "Тестовое сообщение отправлено в Telegram!");
+    else notify("err", json.error || "Telegram не настроен");
+  }
+
   async function handleScan(code: string) {
+    if (data?.currentAdmin?.role === "partner") {
+      await handlePartnerVerify(code, false);
+      return;
+    }
     setScanBusy(true);
     try {
       const res = await fetch("/api/admin/scan", {
@@ -623,6 +717,7 @@ export default function AdminPage() {
         points_outcome: Number(settingsForm.points_outcome),
         points_exact_score: Number(settingsForm.points_exact_score),
         points_birthday: Number(settingsForm.points_birthday),
+        points_referral: Number(settingsForm.points_referral),
         vip_price_kzt: Number(settingsForm.vip_price_kzt),
         streak_enabled: settingsForm.streak_enabled,
         streak_3_multiplier: Number(settingsForm.streak_3_multiplier),
@@ -630,6 +725,7 @@ export default function AdminPage() {
         kaspi_pay_url: settingsForm.kaspi_pay_url,
         kaspi_phone: settingsForm.kaspi_phone,
         support_telegram: settingsForm.support_telegram,
+        telegram_chat_id: settingsForm.telegram_chat_id,
       }),
     });
     if (res.ok) {
@@ -734,7 +830,9 @@ export default function AdminPage() {
   });
 
   const activeMatch = data.matches.find((m) => m.id === selectedMatchId);
-  const isOwner = data.currentAdmin?.role !== "scanner";
+  const role = data.currentAdmin?.role ?? "owner";
+  const isOwner = role === "owner";
+  const isPartner = role === "partner";
 
   return (
     <div className="min-h-dvh bg-[#0a0b0e] text-[#f4f6fa] pb-16">
@@ -751,7 +849,7 @@ export default function AdminPage() {
               </div>
               <div className="text-[10px] text-zinc-400 mt-0.5">
                 {data.currentAdmin?.displayName || data.currentAdmin?.username} ·{" "}
-                {isOwner ? "Владелец" : "Сканер"}
+                {isOwner ? "Владелец" : isPartner ? "Партнёр" : "Сканер"}
               </div>
             </div>
           </div>
@@ -940,6 +1038,7 @@ export default function AdminPage() {
                   icon: Gift,
                 },
                 { id: "quizzes", label: "Квизы", icon: HelpCircle },
+                { id: "analytics", label: "Аналитика", icon: BarChart3 },
                 { id: "ledger", label: "Журнал", icon: History },
                 {
                   id: "settings",
@@ -972,27 +1071,62 @@ export default function AdminPage() {
           })}
         </div>
 
-        {/* TAB 1: QR SCANNER */}
+        {/* TAB 1: QR SCANNER (owner / scanner / partner) */}
         {tab === "scanner" && (
           <div className="space-y-4">
-            {/* Match Selector */}
-            <div className="rounded-2xl border border-white/10 bg-[#13161d] p-3.5">
-              <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-                Матч для отметки посещения
-              </label>
-              <select
-                value={selectedMatchId}
-                onChange={(e) => setSelectedMatchId(Number(e.target.value))}
-                className="w-full rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-sm font-semibold text-white focus:border-[#da291c] focus:outline-none"
+            {isPartner ? (
+              <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs text-emerald-100">
+                <b>Режим партнёра:</b> отсканируйте QR-код болельщика, чтобы проверить
+                активность VIP-подписки и зафиксировать использование скидки.
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-white/10 bg-[#13161d] p-3.5">
+                <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                  Матч для отметки посещения
+                </label>
+                <select
+                  value={selectedMatchId}
+                  onChange={(e) => setSelectedMatchId(Number(e.target.value))}
+                  className="w-full rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-sm font-semibold text-white focus:border-[#da291c] focus:outline-none"
+                >
+                  {data.matches.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.home_team} — {m.away_team} ({m.club_name}) · отмечено:{" "}
+                      {m.checkin_count} · RSVP: {m.rsvp_count ?? 0}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {isPartner && partnerResult && (
+              <div
+                className={`rounded-2xl border p-4 space-y-2.5 ${
+                  partnerResult.vipActive
+                    ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-100"
+                    : "border-red-500/40 bg-red-500/15 text-red-100"
+                }`}
               >
-                {data.matches.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.home_team} — {m.away_team} ({m.club_name}) · отмечено:{" "}
-                    {m.checkin_count}
-                  </option>
-                ))}
-              </select>
-            </div>
+                <div className="text-base font-black">
+                  {partnerResult.vipActive
+                    ? "👑 VIP АКТИВЕН — скидка доступна!"
+                    : "✗ VIP не активен"}
+                </div>
+                <div className="text-xs">
+                  {partnerResult.fullName} ({partnerResult.cardCode || "без карты"}) ·
+                  Использовано за 24ч: <b>{partnerResult.usedTodayCount}</b>
+                </div>
+                {partnerResult.vipActive && !partnerResult.recorded && (
+                  <button
+                    type="button"
+                    onClick={() => handlePartnerVerify(partnerResult.code, true)}
+                    className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-emerald-500"
+                  >
+                    Отметить использование скидки ✓
+                  </button>
+                )}
+              </div>
+            )}
 
             {/* Live Scan Result Banner */}
             {scanBanner && (
@@ -1328,6 +1462,39 @@ export default function AdminPage() {
                       </button>
                     </div>
                   </div>
+
+                  {/* MOTM Poll Editor */}
+                  <div className="rounded-2xl border border-amber-400/20 bg-[#0b0d12] p-3.5 space-y-2">
+                    <div className="flex items-center justify-between text-xs font-bold text-amber-300">
+                      <span>⭐ Голосование «Игрок матча» (MOTM)</span>
+                      {m.motm_poll && (
+                        <span className="text-[11px] text-zinc-400">
+                          Голосов: {m.motm_poll.votesCount}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        placeholder="Игроки через запятую (напр. Бруну, Гарначо, Онана)"
+                        value={
+                          motmDraft[m.id] ??
+                          (m.motm_poll ? m.motm_poll.candidates.join(", ") : "")
+                        }
+                        onChange={(e) =>
+                          setMotmDraft((prev) => ({ ...prev, [m.id]: e.target.value }))
+                        }
+                        className="flex-1 rounded-xl border border-white/10 bg-[#13161d] px-3 py-2 text-xs text-white"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleSaveMotm(m.id)}
+                        className="shrink-0 rounded-xl bg-amber-400 px-3.5 py-2 text-xs font-extrabold text-black"
+                      >
+                        {m.motm_poll ? "Обновить" : "Запустить"}
+                      </button>
+                    </div>
+                  </div>
                 </div>
               );
             })}
@@ -1551,6 +1718,17 @@ export default function AdminPage() {
           <AdminQuizzesPanel quizzes={data.quizzes} onReload={loadOverview} />
         )}
 
+        {/* TAB: ANALYTICS */}
+        {tab === "analytics" && data.analytics && (
+          <AdminAnalyticsPanel
+            stats={data.stats}
+            analytics={data.analytics}
+            matches={data.matches}
+            clubs={data.clubs}
+            partnerRedemptions={data.partnerRedemptions ?? []}
+          />
+        )}
+
         {/* TAB 4: POINT LEDGER */}
         {tab === "ledger" && (
           <div className="rounded-3xl border border-white/10 bg-[#13161d] p-4 space-y-3">
@@ -1738,6 +1916,51 @@ export default function AdminPage() {
                     }
                     className="w-full rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-sm font-bold text-white"
                   />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-zinc-300">
+                    Бонус за приглашение друга (обоим)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={settingsForm.points_referral}
+                    onChange={(e) =>
+                      setSettingsForm({
+                        ...settingsForm,
+                        points_referral: e.target.value,
+                      })
+                    }
+                    className="w-full rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-sm font-bold text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-zinc-300">
+                    Telegram Chat ID (уведомления)
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      placeholder="-1001234567890"
+                      value={settingsForm.telegram_chat_id}
+                      onChange={(e) =>
+                        setSettingsForm({
+                          ...settingsForm,
+                          telegram_chat_id: e.target.value,
+                        })
+                      }
+                      className="flex-1 rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-xs text-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleTestTelegram}
+                      className="shrink-0 rounded-xl border border-sky-500/30 bg-sky-500/10 px-3 text-xs font-bold text-sky-300"
+                    >
+                      Тест
+                    </button>
+                  </div>
                 </div>
 
                 <div>
