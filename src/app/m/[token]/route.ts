@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getDb } from "@/lib/db";
+import { queryOne } from "@/lib/db";
 import { setMemberSessionCookie, UserRecord } from "@/lib/auth";
 
 export async function GET(
@@ -16,10 +16,10 @@ export async function GET(
     return NextResponse.redirect(`${origin}/?error=invalid_link`);
   }
 
-  const db = getDb();
-  const user = db
-    .prepare(`SELECT * FROM users WHERE access_token = ?`)
-    .get(cleanToken) as UserRecord | undefined;
+  const user = await queryOne<UserRecord>(
+    `SELECT * FROM users WHERE access_token = $1`,
+    [cleanToken]
+  );
 
   if (!user) {
     return NextResponse.redirect(`${origin}/?error=invalid_link`);

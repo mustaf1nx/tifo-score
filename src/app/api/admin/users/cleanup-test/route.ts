@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getDb } from "@/lib/db";
+import { query, queryAll } from "@/lib/db";
 import { isAdminAuthenticated } from "@/lib/auth";
 
 export async function POST(request: Request) {
@@ -8,7 +8,6 @@ export async function POST(request: Request) {
   }
 
   const body = await request.json().catch(() => ({}));
-  const db = getDb();
 
   if (Array.isArray(body.userIds) && body.userIds.length > 0) {
     const ids = body.userIds
@@ -17,22 +16,18 @@ export async function POST(request: Request) {
     if (ids.length === 0) {
       return NextResponse.json({ deletedCount: 0 });
     }
-    const placeholders = ids.map(() => "?").join(",");
-    const info = db
-      .prepare(`DELETE FROM users WHERE id IN (${placeholders})`)
-      .run(...ids);
-    return NextResponse.json({ ok: true, deletedCount: Number(info.changes) });
+    const res = await query(`DELETE FROM users WHERE id = ANY($1::int[])`, [ids]);
+    return NextResponse.json({ ok: true, deletedCount: res.rowCount ?? 0 });
   }
 
-  // Delete all users marked as test or whose name contains тест/test (Unicode-safe)
-  const allUsers = db
-    .prepare(`SELECT id, full_name, is_test FROM users`)
-    .all() as Array<{ id: number; full_name: string; is_test: number }>;
+  const allUsers = await queryAll<{ id: number; full_name: string; is_test: boolean }>(
+    `SELECT id, full_name, is_test FROM users`
+  );
 
   const testIds = allUsers
     .filter((u) => {
       const lower = u.full_name.toLowerCase();
-      return u.is_test === 1 || lower.includes("тест") || lower.includes("test");
+      return u.is_test || lower.includes("тест") || lower.includes("test");
     })
     .map((u) => u.id);
 
@@ -40,10 +35,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, deletedCount: 0 });
   }
 
-  const placeholders = testIds.map(() => "?").join(",");
-  const info = db
-    .prepare(`DELETE FROM users WHERE id IN (${placeholders})`)
-    .run(...testIds);
-
-  return NextResponse.json({ ok: true, deletedCount: Number(info.changes) });
+  const res = await query(`DELETE FROM users WHERE id = ANY($1::int[])`, [testIds]);
+  return NextResponse.json({ ok: true, deletedCount: res.rowCount ?? 0 });
 }

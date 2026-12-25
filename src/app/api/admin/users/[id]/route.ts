@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getDb } from "@/lib/db";
+import { query } from "@/lib/db";
 import { isAdminAuthenticated } from "@/lib/auth";
 
 export async function DELETE(
@@ -16,9 +16,8 @@ export async function DELETE(
     return NextResponse.json({ error: "Некорректный ID участника" }, { status: 400 });
   }
 
-  const db = getDb();
-  const info = db.prepare(`DELETE FROM users WHERE id = ?`).run(userId);
-  if (info.changes === 0) {
+  const res = await query(`DELETE FROM users WHERE id = $1`, [userId]);
+  if ((res.rowCount ?? 0) === 0) {
     return NextResponse.json({ error: "Участник не найден" }, { status: 404 });
   }
 

@@ -9,14 +9,7 @@ export async function POST() {
   }
 
   try {
-    const updated = issueMemberCard(member.id) as {
-      id: number;
-      card_number: number;
-      card_code: string;
-      qr_token: string;
-      card_issued_at: string;
-    };
-
+    const updated = await issueMemberCard(member.id);
     return NextResponse.json({
       cardNumber: updated.card_number,
       cardCode: updated.card_code,

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getDb } from "@/lib/db";
+import { query, queryOne } from "@/lib/db";
 import { isAdminAuthenticated } from "@/lib/auth";
 import { settleMatchScore } from "@/lib/scoring";
 
@@ -18,9 +18,7 @@ export async function PATCH(
   }
 
   const body = await request.json().catch(() => ({}));
-  const db = getDb();
 
-  // Mode 1: Enter / settle final score
   if (body.action === "settle_score") {
     const homeScore = Number(body.homeScore);
     const awayScore = Number(body.awayScore);
@@ -39,7 +37,7 @@ export async function PATCH(
     }
 
     try {
-      const summary = settleMatchScore(matchId, homeScore, awayScore, "admin");
+      const summary = await settleMatchScore(matchId, homeScore, awayScore, "admin");
       return NextResponse.json({ ok: true, summary });
     } catch (err) {
       return NextResponse.json(
@@ -49,35 +47,29 @@ export async function PATCH(
     }
   }
 
-  // Mode 2: Toggle predictions lock or update status / kickoff time
-  const match = db.prepare(`SELECT * FROM matches WHERE id = ?`).get(matchId);
+  const match = await queryOne<{ id: number }>(`SELECT id FROM matches WHERE id = $1`, [
+    matchId,
+  ]);
   if (!match) {
     return NextResponse.json({ error: "Матч не найден" }, { status: 404 });
   }
 
   if (typeof body.predictionsLocked === "boolean") {
-    db.prepare(`UPDATE matches SET predictions_locked = ? WHERE id = ?`).run(
-      body.predictionsLocked ? 1 : 0,
-      matchId
-    );
+    await query(`UPDATE matches SET predictions_locked = $1 WHERE id = $2`, [
+      body.predictionsLocked,
+      matchId,
+    ]);
   }
 
-  if (
-    body.status === "scheduled" ||
-    body.status === "live" ||
-    body.status === "finished"
-  ) {
-    db.prepare(`UPDATE matches SET status = ? WHERE id = ?`).run(
-      body.status,
-      matchId
-    );
+  if (body.status === "scheduled" || body.status === "live" || body.status === "finished") {
+    await query(`UPDATE matches SET status = $1 WHERE id = $2`, [body.status, matchId]);
   }
 
   if (typeof body.kickoffAt === "string" && body.kickoffAt.trim()) {
-    db.prepare(`UPDATE matches SET kickoff_at = ? WHERE id = ?`).run(
+    await query(`UPDATE matches SET kickoff_at = $1 WHERE id = $2`, [
       body.kickoffAt.trim(),
-      matchId
-    );
+      matchId,
+    ]);
   }
 
   return NextResponse.json({ ok: true });

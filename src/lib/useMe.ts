@@ -17,7 +17,13 @@ export interface ClubItem {
 
 export interface LedgerItem {
   id: number;
-  type: "attendance" | "prediction_outcome" | "prediction_exact" | "manual_adjustment";
+  type:
+    | "attendance"
+    | "prediction_outcome"
+    | "prediction_exact"
+    | "manual_adjustment"
+    | "quiz"
+    | "birthday";
   points: number;
   multiplier: number;
   note: string;
@@ -36,8 +42,20 @@ export interface MeData {
     cardCode: string | null;
     qrToken: string | null;
     cardIssuedAt: string | null;
+    birthDate: string | null;
+    vipStatus: "none" | "active" | "paused" | "expired";
+    vipExpiresAt: string | null;
+    vipPausedRemainingDays: number;
     personalLinkPath: string;
     createdAt: string;
+  };
+  birthday: {
+    birthDate: string | null;
+    isBirthdayWindow: boolean;
+    isExactBirthday: boolean;
+    daysUntil: number | null;
+    claimedThisYear: boolean;
+    bonusPoints: number;
   };
   balance: number;
   streak: number;
@@ -54,6 +72,7 @@ export interface MeData {
     points_attendance: number;
     points_outcome: number;
     points_exact_score: number;
+    points_birthday: number;
     vip_price_kzt: number;
     streak_enabled: boolean;
     streak_3_multiplier: number;

@@ -10,6 +10,8 @@ import {
   Crown,
   Database,
   Download,
+  Gift,
+  HelpCircle,
   History,
   Lock,
   LogOut,
@@ -26,6 +28,16 @@ import {
   XCircle,
 } from "lucide-react";
 import { QrScannerWidget } from "@/components/QrScannerWidget";
+import {
+  AdminBirthday,
+  AdminBirthdaysCard,
+  AdminGift,
+  AdminPartner,
+  AdminQuiz,
+  AdminQuizzesPanel,
+  AdminRedemption,
+  AdminRewardsPanel,
+} from "@/components/AdminStage2Panels";
 
 interface AdminOverview {
   authenticated: true;
@@ -35,6 +47,8 @@ interface AdminOverview {
     activeCheckins: number;
     totalPredictions: number;
     vipIntentCount: number;
+    activeVipCount: number;
+    pendingGiftsCount: number;
   };
   clubs: Array<{ id: number; slug: string; name: string; badge_text: string }>;
   matches: Array<{
@@ -63,6 +77,10 @@ interface AdminOverview {
     qrToken: string | null;
     personalLinkPath: string;
     cardIssuedAt: string | null;
+    birthDate: string | null;
+    vipStatus: "none" | "active" | "paused" | "expired";
+    vipExpiresAt: string | null;
+    vipPausedRemainingDays: number;
     isTest: boolean;
     createdAt: string;
     balance: number;
@@ -108,10 +126,16 @@ interface AdminOverview {
     comment: string;
     createdAt: string;
   }>;
+  gifts: AdminGift[];
+  giftRedemptions: AdminRedemption[];
+  partnerBonuses: AdminPartner[];
+  quizzes: AdminQuiz[];
+  upcomingBirthdays: AdminBirthday[];
   settings: {
     points_attendance: number;
     points_outcome: number;
     points_exact_score: number;
+    points_birthday: number;
     vip_price_kzt: number;
     streak_enabled: boolean;
     streak_3_multiplier: number;
@@ -185,7 +209,7 @@ export default function AdminPage() {
   const [loggingIn, setLoggingIn] = useState(false);
 
   const [tab, setTab] = useState<
-    "scanner" | "matches" | "users" | "ledger" | "settings"
+    "scanner" | "matches" | "users" | "rewards" | "quizzes" | "ledger" | "settings"
   >("scanner");
   const [selectedMatchId, setSelectedMatchId] = useState<number>(1);
   const [scanBusy, setScanBusy] = useState(false);
@@ -214,6 +238,7 @@ export default function AdminPage() {
     points_attendance: "10",
     points_outcome: "3",
     points_exact_score: "10",
+    points_birthday: "20",
     vip_price_kzt: "4990",
     streak_enabled: false,
     streak_3_multiplier: "1.5",
@@ -252,6 +277,7 @@ export default function AdminPage() {
           points_attendance: String(json.settings.points_attendance),
           points_outcome: String(json.settings.points_outcome),
           points_exact_score: String(json.settings.points_exact_score),
+          points_birthday: String(json.settings.points_birthday ?? 20),
           vip_price_kzt: String(json.settings.vip_price_kzt),
           streak_enabled: json.settings.streak_enabled,
           streak_3_multiplier: String(json.settings.streak_3_multiplier),
@@ -403,6 +429,18 @@ export default function AdminPage() {
     await loadOverview();
   }
 
+  async function handleUserVip(
+    userId: number,
+    action: "activate" | "extend" | "pause" | "resume" | "cancel"
+  ) {
+    await fetch(`/api/admin/users/${userId}/vip`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, days: 30 }),
+    });
+    await loadOverview();
+  }
+
   async function handleCleanupTestUsers() {
     if (
       !window.confirm(
@@ -489,6 +527,7 @@ export default function AdminPage() {
         points_attendance: Number(settingsForm.points_attendance),
         points_outcome: Number(settingsForm.points_outcome),
         points_exact_score: Number(settingsForm.points_exact_score),
+        points_birthday: Number(settingsForm.points_birthday),
         vip_price_kzt: Number(settingsForm.vip_price_kzt),
         streak_enabled: settingsForm.streak_enabled,
         streak_3_multiplier: Number(settingsForm.streak_3_multiplier),
@@ -665,16 +704,12 @@ export default function AdminPage() {
             <div className="text-[10px] text-zinc-500">на выбранный матч</div>
           </div>
           <div className="rounded-2xl border border-amber-400/25 bg-[#13161d] p-3.5">
-            <div className="text-[11px] text-zinc-400">Хотят в VIP</div>
+            <div className="text-[11px] text-zinc-400">VIP (акт. / заявки)</div>
             <div className="mt-1 text-2xl font-black text-amber-400">
-              {data.stats.vipIntentCount}
+              {data.stats.activeVipCount} / {data.stats.vipIntentCount}
             </div>
             <div className="text-[10px] text-zinc-500">
-              {data.stats.totalUsers > 0
-                ? `${Math.round(
-                    (data.stats.vipIntentCount / data.stats.totalUsers) * 100
-                  )}% от базы`
-                : "0% от базы"}
+              Подарков ждут: {data.stats.pendingGiftsCount}
             </div>
           </div>
         </div>
@@ -685,7 +720,16 @@ export default function AdminPage() {
             { id: "scanner", label: "QR-сканер", icon: QrCode },
             { id: "matches", label: "Матчи и счёт", icon: Trophy },
             { id: "users", label: `Участники (${data.users.length})`, icon: Users },
-            { id: "ledger", label: "Журнал баллов", icon: History },
+            {
+              id: "rewards",
+              label:
+                data.stats.pendingGiftsCount > 0
+                  ? `Подарки (${data.stats.pendingGiftsCount})`
+                  : "Подарки и партнёры",
+              icon: Gift,
+            },
+            { id: "quizzes", label: "Квизы", icon: HelpCircle },
+            { id: "ledger", label: "Журнал", icon: History },
             { id: "settings", label: "VIP и правила", icon: Settings },
           ].map((item) => {
             const Icon = item.icon;
@@ -1083,12 +1127,21 @@ export default function AdminPage() {
                               {u.cardCode}
                             </span>
                           )}
-                          {u.isVipIntent && (
+                          {u.vipStatus === "active" ? (
+                            <span className="inline-flex items-center gap-1 rounded bg-amber-400 px-1.5 py-0.5 text-[10px] font-black text-black">
+                              <Crown className="h-3 w-3" />
+                              VIP АКТИВЕН
+                            </span>
+                          ) : u.vipStatus === "paused" ? (
+                            <span className="rounded bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
+                              VIP ПАУЗА ({u.vipPausedRemainingDays}д)
+                            </span>
+                          ) : u.isVipIntent ? (
                             <span className="inline-flex items-center gap-1 rounded bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
                               <Crown className="h-3 w-3" />
-                              VIP
+                              Хочет VIP
                             </span>
-                          )}
+                          ) : null}
                           {u.isTest && (
                             <span className="rounded bg-purple-500/20 px-1.5 py-0.5 text-[10px] font-bold text-purple-300">
                               ТЕСТ
@@ -1121,6 +1174,35 @@ export default function AdminPage() {
                             {u.balance} б.
                           </div>
                         </div>
+
+                        {u.vipStatus === "active" ? (
+                          <button
+                            type="button"
+                            onClick={() => handleUserVip(u.id, "pause")}
+                            className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-2.5 py-2 text-[11px] font-bold text-amber-300"
+                            title="Поставить VIP на паузу"
+                          >
+                            Пауза VIP
+                          </button>
+                        ) : u.vipStatus === "paused" ? (
+                          <button
+                            type="button"
+                            onClick={() => handleUserVip(u.id, "resume")}
+                            className="rounded-xl bg-amber-400 px-2.5 py-2 text-[11px] font-extrabold text-black"
+                            title="Возобновить VIP"
+                          >
+                            Возобновить
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleUserVip(u.id, "activate")}
+                            className="rounded-xl bg-amber-400 px-2.5 py-2 text-[11px] font-extrabold text-black"
+                            title="Активировать VIP на 30 дней"
+                          >
+                            +30д VIP
+                          </button>
+                        )}
 
                         <button
                           type="button"
@@ -1167,6 +1249,21 @@ export default function AdminPage() {
               )}
             </div>
           </div>
+        )}
+
+        {/* TAB: REWARDS & PARTNERS */}
+        {tab === "rewards" && (
+          <AdminRewardsPanel
+            gifts={data.gifts}
+            redemptions={data.giftRedemptions}
+            partners={data.partnerBonuses}
+            onReload={loadOverview}
+          />
+        )}
+
+        {/* TAB: QUIZZES & POLLS */}
+        {tab === "quizzes" && (
+          <AdminQuizzesPanel quizzes={data.quizzes} onReload={loadOverview} />
         )}
 
         {/* TAB 4: POINT LEDGER */}
@@ -1339,6 +1436,24 @@ export default function AdminPage() {
                     className="w-full rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-sm font-bold text-white"
                   />
                 </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-zinc-300">
+                    Подарок на день рождения (баллы)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={settingsForm.points_birthday}
+                    onChange={(e) =>
+                      setSettingsForm({
+                        ...settingsForm,
+                        points_birthday: e.target.value,
+                      })
+                    }
+                    className="w-full rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-sm font-bold text-white"
+                  />
+                </div>
               </div>
 
               {/* Streak multiplier (ready for Test #2) */}
@@ -1419,6 +1534,9 @@ export default function AdminPage() {
                 Сохранить настройки
               </button>
             </form>
+
+            {/* Upcoming Birthdays */}
+            <AdminBirthdaysCard birthdays={data.upcomingBirthdays} />
 
             {/* VIP Leads Table */}
             <div className="rounded-3xl border border-amber-400/25 bg-[#13161d] p-5 space-y-3">

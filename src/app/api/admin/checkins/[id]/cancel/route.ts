@@ -19,25 +19,28 @@ export async function POST(
   const body = await request.json().catch(() => ({}));
   const reason = String(body.reason ?? "Отменено администратором").trim();
 
-  const updated = runInTransaction((db) => {
-    const existing = db
-      .prepare(`SELECT id, cancelled_at FROM checkins WHERE id = ?`)
-      .get(checkinId) as { id: number; cancelled_at: string | null } | undefined;
-
+  const updated = await runInTransaction(async (client) => {
+    const existingRes = await client.query<{ id: number; cancelled_at: string | Date | null }>(
+      `SELECT id, cancelled_at FROM checkins WHERE id = $1`,
+      [checkinId]
+    );
+    const existing = existingRes.rows[0];
     if (!existing) return null;
     if (existing.cancelled_at) return { alreadyCancelled: true };
 
-    db.prepare(`
-      UPDATE checkins
-      SET cancelled_at = datetime('now'), cancelled_by = 'admin', cancel_reason = ?
-      WHERE id = ?
-    `).run(reason, checkinId);
+    await client.query(
+      `UPDATE checkins
+       SET cancelled_at = NOW(), cancelled_by = 'admin', cancel_reason = $1
+       WHERE id = $2`,
+      [reason, checkinId]
+    );
 
-    db.prepare(`
-      UPDATE point_ledger
-      SET voided_at = datetime('now'), voided_by = 'admin', void_reason = ?
-      WHERE checkin_id = ? AND voided_at IS NULL
-    `).run(reason, checkinId);
+    await client.query(
+      `UPDATE point_ledger
+       SET voided_at = NOW(), voided_by = 'admin', void_reason = $1
+       WHERE checkin_id = $2 AND voided_at IS NULL`,
+      [reason, checkinId]
+    );
 
     return { alreadyCancelled: false };
   });

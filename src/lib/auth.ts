@@ -1,12 +1,14 @@
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
-import { getDb } from "./db";
+import { queryOne } from "./db";
 
 export const MEMBER_COOKIE = "tifo_member_token";
 export const ADMIN_COOKIE = "tifo_admin_session";
 
 const ADMIN_SESSION_TTL_SEC = 60 * 60 * 24 * 7; // 7 days
 const MEMBER_SESSION_TTL_SEC = 60 * 60 * 24 * 180; // 180 days
+
+export type VipStatus = "none" | "active" | "paused" | "expired";
 
 export interface UserRecord {
   id: number;
@@ -17,14 +19,18 @@ export interface UserRecord {
   card_code: string | null;
   qr_token: string | null;
   access_token: string;
-  card_issued_at: string | null;
-  is_test: number;
-  created_at: string;
+  card_issued_at: string | Date | null;
+  birth_date: string | Date | null;
+  vip_status: VipStatus;
+  vip_expires_at: string | Date | null;
+  vip_paused_at: string | Date | null;
+  vip_paused_remaining_days: number;
+  is_test: boolean;
+  created_at: string | Date;
 }
 
 const isProd = process.env.NODE_ENV === "production";
 
-/** In production the admin PIN MUST come from env; otherwise admin login is disabled. */
 export function getAdminPin(): string | null {
   if (process.env.ADMIN_PIN && process.env.ADMIN_PIN.length >= 6) {
     return process.env.ADMIN_PIN;
@@ -57,21 +63,49 @@ function nameTokens(name: string): string[] {
     .filter((t) => t.length >= 2);
 }
 
-/**
- * Login check without SMS: the visitor must know the phone AND at least
- * one full word of the registered name (first name or surname).
- */
 export function nameMatches(registered: string, input: string): boolean {
   const reg = new Set(nameTokens(registered));
   const inp = nameTokens(input);
   return inp.length > 0 && inp.some((t) => reg.has(t));
 }
 
-/** "Аскар Сериков" -> "Аскар С." for public leaderboards. */
 export function maskName(fullName: string): string {
   const parts = fullName.trim().split(/\s+/).filter(Boolean);
   if (parts.length <= 1) return parts[0] ?? "Болельщик";
   return `${parts[0]} ${parts[parts.length - 1].charAt(0).toUpperCase()}.`;
+}
+
+export function computeEffectiveVipStatus(user: {
+  vip_status: VipStatus;
+  vip_expires_at: string | Date | null;
+}): VipStatus {
+  if (user.vip_status === "active") {
+    if (!user.vip_expires_at) return "active";
+    const expMs = new Date(user.vip_expires_at).getTime();
+    if (Number.isFinite(expMs) && expMs < Date.now()) {
+      return "expired";
+    }
+    return "active";
+  }
+  return user.vip_status || "none";
+}
+
+export function isVipActive(user: {
+  vip_status: VipStatus;
+  vip_expires_at: string | Date | null;
+}): boolean {
+  return computeEffectiveVipStatus(user) === "active";
+}
+
+export function formatBirthDateIso(val: string | Date | null | undefined): string | null {
+  if (!val) return null;
+  if (typeof val === "string") {
+    return val.slice(0, 10);
+  }
+  const y = val.getUTCFullYear();
+  const m = String(val.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(val.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
 }
 
 export function normalizePhone(input: string): string {
@@ -96,10 +130,6 @@ export function generateAccessToken(): string {
   return crypto.randomBytes(24).toString("hex");
 }
 
-/**
- * Generates an opaque, non-URL QR payload for the member card.
- * Scanning with a normal phone camera shows plain text and NEVER opens anyone's cabinet.
- */
 export function generateQrToken(cardNumber: number): string {
   const randomPart = crypto.randomBytes(6).toString("hex").toUpperCase();
   const padded = String(cardNumber).padStart(4, "0");
@@ -152,10 +182,10 @@ export async function getCurrentMember(): Promise<UserRecord | null> {
   const store = await cookies();
   const token = store.get(MEMBER_COOKIE)?.value;
   if (!token) return null;
-  const db = getDb();
-  const row = db
-    .prepare(`SELECT * FROM users WHERE access_token = ?`)
-    .get(token) as UserRecord | undefined;
+  const row = await queryOne<UserRecord>(
+    `SELECT * FROM users WHERE access_token = $1`,
+    [token]
+  );
   return row ?? null;
 }
 

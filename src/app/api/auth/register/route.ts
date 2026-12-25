@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getDb } from "@/lib/db";
+import { queryOne } from "@/lib/db";
 import {
   generateAccessToken,
   nameMatches,
@@ -11,7 +11,6 @@ import { getClientIp, hitLimit, peekLimit, resetLimit } from "@/lib/rateLimit";
 
 const LOGIN_FAIL_MAX = 5;
 const LOGIN_FAIL_WINDOW = 15 * 60 * 1000;
-// Many fans share one bar Wi-Fi IP, so the registration limit is generous.
 const REGISTER_MAX_PER_IP = 80;
 const REGISTER_WINDOW = 10 * 60 * 1000;
 
@@ -29,8 +28,6 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-
-    const db = getDb();
 
     if (mode === "login") {
       const failKey = `login-fail:${phoneNormalized}`;
@@ -53,11 +50,11 @@ export async function POST(request: Request) {
         );
       }
 
-      const existing = db
-        .prepare(`SELECT * FROM users WHERE phone_normalized = ?`)
-        .get(phoneNormalized) as UserRecord | undefined;
+      const existing = await queryOne<UserRecord>(
+        `SELECT * FROM users WHERE phone_normalized = $1`,
+        [phoneNormalized]
+      );
 
-      // Same generic answer for "no such phone" and "wrong name" to prevent enumeration
       if (!existing || !nameMatches(existing.full_name, fullName)) {
         hitLimit(failKey, LOGIN_FAIL_MAX, LOGIN_FAIL_WINDOW);
         return NextResponse.json(
@@ -100,9 +97,10 @@ export async function POST(request: Request) {
       );
     }
 
-    const existing = db
-      .prepare(`SELECT id FROM users WHERE phone_normalized = ?`)
-      .get(phoneNormalized);
+    const existing = await queryOne<{ id: number }>(
+      `SELECT id FROM users WHERE phone_normalized = $1`,
+      [phoneNormalized]
+    );
 
     if (existing) {
       return NextResponse.json(
@@ -117,19 +115,19 @@ export async function POST(request: Request) {
 
     const accessToken = generateAccessToken();
     const lowerName = fullName.toLowerCase();
-    const isTest = lowerName.includes("тест") || lowerName.includes("test") ? 1 : 0;
+    const isTest = lowerName.includes("тест") || lowerName.includes("test");
 
-    const info = db
-      .prepare(`
-        INSERT INTO users (full_name, phone_raw, phone_normalized, access_token, is_test)
-        VALUES (?, ?, ?, ?, ?)
-      `)
-      .run(fullName, phoneRaw, phoneNormalized, accessToken, isTest);
+    const created = await queryOne<{ id: number }>(
+      `INSERT INTO users (full_name, phone_raw, phone_normalized, access_token, is_test)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING id`,
+      [fullName, phoneRaw, phoneNormalized, accessToken, isTest]
+    );
 
     await setMemberSessionCookie(accessToken);
 
     return NextResponse.json(
-      { user: { id: Number(info.lastInsertRowid), fullName, cardIssued: false } },
+      { user: { id: created!.id, fullName, cardIssued: false } },
       { status: 201 }
     );
   } catch (err) {

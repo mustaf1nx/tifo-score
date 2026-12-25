@@ -1,40 +1,58 @@
 import { NextResponse } from "next/server";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import crypto from "node:crypto";
-import { getDb } from "@/lib/db";
+import { queryAll } from "@/lib/db";
 import { isAdminAuthenticated } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
-/** Consistent hot backup of the SQLite database (VACUUM INTO). */
+/** Full JSON snapshot backup of all PostgreSQL tables. */
 export async function GET() {
   if (!(await isAdminAuthenticated())) {
     return NextResponse.json({ error: "Нет прав администратора" }, { status: 403 });
   }
 
-  const tmpPath = path.join(
-    os.tmpdir(),
-    `tifo-backup-${crypto.randomBytes(6).toString("hex")}.db`
-  );
-
   try {
-    getDb().exec(`VACUUM INTO '${tmpPath.replace(/'/g, "''")}'`);
-    const data = fs.readFileSync(tmpPath);
+    const tables = [
+      "settings",
+      "clubs",
+      "users",
+      "club_memberships",
+      "matches",
+      "predictions",
+      "checkins",
+      "point_ledger",
+      "vip_intents",
+      "gifts",
+      "gift_redemptions",
+      "partner_bonuses",
+      "quizzes",
+      "quiz_questions",
+      "quiz_submissions",
+      "birthday_claims",
+    ] as const;
+
+    const snapshot: Record<string, unknown> = {
+      exportedAt: new Date().toISOString(),
+      database: "postgresql",
+      tables: {},
+    };
+
+    const tableData: Record<string, unknown[]> = {};
+    for (const t of tables) {
+      tableData[t] = await queryAll(`SELECT * FROM ${t}`);
+    }
+    snapshot.tables = tableData;
+
     const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-    return new NextResponse(new Uint8Array(data), {
+    return new NextResponse(JSON.stringify(snapshot, null, 2), {
       status: 200,
       headers: {
-        "Content-Type": "application/vnd.sqlite3",
-        "Content-Disposition": `attachment; filename="tifo-score-backup-${stamp}.db"`,
+        "Content-Type": "application/json; charset=utf-8",
+        "Content-Disposition": `attachment; filename="tifo-score-backup-${stamp}.json"`,
         "Cache-Control": "no-store",
       },
     });
   } catch (err) {
     console.error("Backup error:", err);
     return NextResponse.json({ error: "Не удалось создать бэкап" }, { status: 500 });
-  } finally {
-    fs.rm(tmpPath, { force: true }, () => {});
   }
 }

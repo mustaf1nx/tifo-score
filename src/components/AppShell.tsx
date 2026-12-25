@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Crown, Home, Trophy, User, Shield } from "lucide-react";
+import { Gift, HelpCircle, Home, Trophy, User, Shield } from "lucide-react";
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -15,8 +15,9 @@ export function AppShell({ children, balance = 0 }: AppShellProps) {
 
   const navItems = [
     { href: "/", label: "Клубы", icon: Home },
+    { href: "/quizzes", label: "Квизы", icon: HelpCircle },
+    { href: "/rewards", label: "Бонусы", icon: Gift },
     { href: "/leaderboard", label: "Рейтинг", icon: Trophy },
-    { href: "/vip", label: "VIP", icon: Crown },
     { href: "/profile", label: "Профиль", icon: User },
   ];
 
@@ -58,9 +59,9 @@ export function AppShell({ children, balance = 0 }: AppShellProps) {
         {children}
       </main>
 
-      {/* Bottom Mobile Navigation */}
+      {/* Bottom Mobile Navigation (5 tabs) */}
       <nav className="fixed bottom-0 left-0 right-0 z-30 border-t border-white/10 bg-[#0d0f14]/95 backdrop-blur-lg">
-        <div className="mx-auto grid max-w-md grid-cols-4 px-2 py-1.5">
+        <div className="mx-auto grid max-w-md grid-cols-5 px-1.5 py-1.5">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = pathname === item.href;
@@ -68,19 +69,15 @@ export function AppShell({ children, balance = 0 }: AppShellProps) {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex flex-col items-center justify-center gap-1 rounded-xl py-1.5 text-[11px] font-semibold transition ${
+                className={`flex flex-col items-center justify-center gap-1 rounded-xl py-1.5 text-[10px] font-semibold transition ${
                   active
-                    ? item.href === "/vip"
+                    ? item.href === "/rewards"
                       ? "text-amber-400"
                       : "text-[#ff453a]"
                     : "text-zinc-400 hover:text-zinc-200"
                 }`}
               >
-                <Icon
-                  className={`h-5 w-5 ${
-                    active && item.href === "/vip" ? "fill-amber-400/20" : ""
-                  }`}
-                />
+                <Icon className="h-5 w-5" />
                 <span>{item.label}</span>
               </Link>
             );
@@ -88,7 +85,6 @@ export function AppShell({ children, balance = 0 }: AppShellProps) {
         </div>
       </nav>
 
-      {/* Subtle admin link in footer space only accessible via /admin */}
       <div className="sr-only">
         <Link href="/admin">
           <Shield /> Админ-панель

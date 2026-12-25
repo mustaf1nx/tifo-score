@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
-import { getDb } from "@/lib/db";
-import { formatPhoneDisplay, getCurrentMember } from "@/lib/auth";
+import { queryAll, queryOne } from "@/lib/db";
 import {
+  computeEffectiveVipStatus,
+  formatBirthDateIso,
+  formatPhoneDisplay,
+  getCurrentMember,
+} from "@/lib/auth";
+import {
+  getBirthdayWindowInfo,
   getScoringSettings,
   getUserBalance,
   getUserViewingStreak,
@@ -14,30 +20,13 @@ export async function GET() {
     return NextResponse.json({ authenticated: false }, { status: 401 });
   }
 
-  const db = getDb();
-  const settings = getScoringSettings();
-  const balance = getUserBalance(member.id);
-  const streak = getUserViewingStreak(member.id);
+  const [settings, balance, streak] = await Promise.all([
+    getScoringSettings(),
+    getUserBalance(member.id),
+    getUserViewingStreak(member.id),
+  ]);
 
-  const clubs = db
-    .prepare(`
-      SELECT
-        c.id,
-        c.slug,
-        c.name,
-        c.subtitle,
-        c.description,
-        c.accent_color,
-        c.badge_text,
-        (SELECT COUNT(*) FROM club_memberships cm2 WHERE cm2.club_id = c.id) AS member_count,
-        EXISTS(
-          SELECT 1 FROM club_memberships cm
-          WHERE cm.club_id = c.id AND cm.user_id = ?
-        ) AS joined
-      FROM clubs c
-      ORDER BY c.sort_order ASC, c.id ASC
-    `)
-    .all(member.id) as Array<{
+  const clubs = await queryAll<{
     id: number;
     slug: string;
     name: string;
@@ -46,42 +35,39 @@ export async function GET() {
     accent_color: string;
     badge_text: string;
     member_count: number;
-    joined: number;
-  }>;
+    joined: boolean;
+  }>(
+    `SELECT
+       c.id,
+       c.slug,
+       c.name,
+       c.subtitle,
+       c.description,
+       c.accent_color,
+       c.badge_text,
+       (SELECT COUNT(*)::int FROM club_memberships cm2 WHERE cm2.club_id = c.id) AS member_count,
+       EXISTS(
+         SELECT 1 FROM club_memberships cm
+         WHERE cm.club_id = c.id AND cm.user_id = $1
+       ) AS joined
+     FROM clubs c
+     ORDER BY c.sort_order ASC, c.id ASC`,
+    [member.id]
+  );
 
   const joinedClubIds = new Set(clubs.filter((c) => c.joined).map((c) => c.id));
 
-  const rawMatches = db
-    .prepare(`
-      SELECT
-        m.*,
-        c.name AS club_name,
-        c.badge_text AS club_badge,
-        c.accent_color AS club_color,
-        p.home_score AS pred_home,
-        p.away_score AS pred_away,
-        p.updated_at AS pred_updated_at,
-        (
-          SELECT ch.scanned_at FROM checkins ch
-          WHERE ch.match_id = m.id AND ch.user_id = ? AND ch.cancelled_at IS NULL
-          LIMIT 1
-        ) AS checked_in_at
-      FROM matches m
-      JOIN clubs c ON c.id = m.club_id
-      LEFT JOIN predictions p ON p.match_id = m.id AND p.user_id = ?
-      ORDER BY m.kickoff_at ASC, m.id ASC
-    `)
-    .all(member.id, member.id) as Array<{
+  const rawMatches = await queryAll<{
     id: number;
     club_id: number;
     home_team: string;
     away_team: string;
     tournament: string;
     location: string;
-    kickoff_at: string;
+    kickoff_at: string | Date;
     status: string;
-    predictions_locked: number;
-    is_club_viewing: number;
+    predictions_locked: boolean;
+    is_club_viewing: boolean;
     home_score: number | null;
     away_score: number | null;
     club_name: string;
@@ -89,9 +75,28 @@ export async function GET() {
     club_color: string;
     pred_home: number | null;
     pred_away: number | null;
-    pred_updated_at: string | null;
-    checked_in_at: string | null;
-  }>;
+    pred_updated_at: string | Date | null;
+    checked_in_at: string | Date | null;
+  }>(
+    `SELECT
+       m.*,
+       c.name AS club_name,
+       c.badge_text AS club_badge,
+       c.accent_color AS club_color,
+       p.home_score AS pred_home,
+       p.away_score AS pred_away,
+       p.updated_at AS pred_updated_at,
+       (
+         SELECT ch.scanned_at FROM checkins ch
+         WHERE ch.match_id = m.id AND ch.user_id = $1 AND ch.cancelled_at IS NULL
+         LIMIT 1
+       ) AS checked_in_at
+     FROM matches m
+     JOIN clubs c ON c.id = m.club_id
+     LEFT JOIN predictions p ON p.match_id = m.id AND p.user_id = $1
+     ORDER BY m.kickoff_at ASC, m.id ASC`,
+    [member.id]
+  );
 
   const matches = rawMatches.map((m) => ({
     id: m.id,
@@ -103,7 +108,7 @@ export async function GET() {
     awayTeam: m.away_team,
     tournament: m.tournament,
     location: m.location,
-    kickoffAt: m.kickoff_at,
+    kickoffAt: new Date(m.kickoff_at).toISOString(),
     status: m.status,
     isClubViewing: Boolean(m.is_club_viewing),
     homeScore: m.home_score,
@@ -115,36 +120,46 @@ export async function GET() {
         ? {
             homeScore: m.pred_home,
             awayScore: m.pred_away,
-            updatedAt: m.pred_updated_at,
+            updatedAt: m.pred_updated_at ? new Date(m.pred_updated_at).toISOString() : null,
           }
         : null,
-    checkedInAt: m.checked_in_at,
+    checkedInAt: m.checked_in_at ? new Date(m.checked_in_at).toISOString() : null,
   }));
 
-  const ledger = db
-    .prepare(`
-      SELECT id, type, points, multiplier, note, created_at, voided_at, void_reason
-      FROM point_ledger
-      WHERE user_id = ?
-      ORDER BY id DESC
-      LIMIT 50
-    `)
-    .all(member.id) as Array<{
+  const ledger = await queryAll<{
     id: number;
     type: string;
     points: number;
     multiplier: number;
     note: string;
-    created_at: string;
-    voided_at: string | null;
+    created_at: string | Date;
+    voided_at: string | Date | null;
     void_reason: string | null;
-  }>;
+  }>(
+    `SELECT id, type, points, multiplier, note, created_at, voided_at, void_reason
+     FROM point_ledger
+     WHERE user_id = $1
+     ORDER BY id DESC
+     LIMIT 50`,
+    [member.id]
+  );
 
-  const vipIntent = db
-    .prepare(`SELECT price_kzt, comment, created_at FROM vip_intents WHERE user_id = ?`)
-    .get(member.id) as
-    | { price_kzt: number; comment: string; created_at: string }
-    | undefined;
+  const vipIntent = await queryOne<{
+    price_kzt: number;
+    comment: string;
+    created_at: string | Date;
+  }>(`SELECT price_kzt, comment, created_at FROM vip_intents WHERE user_id = $1`, [
+    member.id,
+  ]);
+
+  const birthDate = formatBirthDateIso(member.birth_date);
+  const birthdayInfo = getBirthdayWindowInfo(birthDate);
+  const bdayClaim = await queryOne<{ id: number }>(
+    `SELECT id FROM birthday_claims WHERE user_id = $1 AND year = $2`,
+    [member.id, birthdayInfo.currentYear]
+  );
+
+  const effectiveVipStatus = computeEffectiveVipStatus(member);
 
   return NextResponse.json({
     authenticated: true,
@@ -155,9 +170,25 @@ export async function GET() {
       cardNumber: member.card_number,
       cardCode: member.card_code,
       qrToken: member.qr_token,
-      cardIssuedAt: member.card_issued_at,
+      cardIssuedAt: member.card_issued_at
+        ? new Date(member.card_issued_at).toISOString()
+        : null,
+      birthDate,
+      vipStatus: effectiveVipStatus,
+      vipExpiresAt: member.vip_expires_at
+        ? new Date(member.vip_expires_at).toISOString()
+        : null,
+      vipPausedRemainingDays: member.vip_paused_remaining_days ?? 0,
       personalLinkPath: `/m/${member.access_token}`,
-      createdAt: member.created_at,
+      createdAt: new Date(member.created_at).toISOString(),
+    },
+    birthday: {
+      birthDate,
+      isBirthdayWindow: birthdayInfo.isBirthdayWindow,
+      isExactBirthday: birthdayInfo.isExactBirthday,
+      daysUntil: birthdayInfo.daysUntil,
+      claimedThisYear: Boolean(bdayClaim),
+      bonusPoints: settings.points_birthday,
     },
     balance,
     streak,
@@ -169,17 +200,21 @@ export async function GET() {
       description: c.description,
       accentColor: c.accent_color,
       badgeText: c.badge_text,
-      memberCount: c.member_count,
+      memberCount: Number(c.member_count) || 0,
       joined: Boolean(c.joined),
     })),
     matches,
-    ledger,
+    ledger: ledger.map((l) => ({
+      ...l,
+      created_at: new Date(l.created_at).toISOString(),
+      voided_at: l.voided_at ? new Date(l.voided_at).toISOString() : null,
+    })),
     vipIntent: vipIntent
       ? {
           interested: true,
           priceKzt: vipIntent.price_kzt,
           comment: vipIntent.comment,
-          createdAt: vipIntent.created_at,
+          createdAt: new Date(vipIntent.created_at).toISOString(),
         }
       : { interested: false },
     settings,

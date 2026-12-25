@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import {
+  Cake,
   Check,
   Copy,
   Crown,
@@ -23,6 +24,8 @@ const TYPE_LABELS: Record<string, string> = {
   prediction_exact: "Точный счёт",
   prediction_outcome: "Угаданный исход",
   manual_adjustment: "Корректировка",
+  quiz: "Квиз / опрос",
+  birthday: "День рождения 🎂",
 };
 
 function formatDateTime(raw: string): string {
@@ -41,6 +44,9 @@ function formatDateTime(raw: string): string {
 export default function ProfilePage() {
   const { data, loading, refresh } = useMe();
   const [copied, setCopied] = useState(false);
+  const [birthInput, setBirthInput] = useState("");
+  const [birthSaved, setBirthSaved] = useState<string | null>(null);
+  const [savingBirth, setSavingBirth] = useState(false);
 
   if (loading) {
     return (
@@ -50,10 +56,7 @@ export default function ProfilePage() {
     );
   }
 
-  if (!data) {
-    return <AuthGate step="auth" onSuccess={refresh} />;
-  }
-
+  if (!data) return <AuthGate step="auth" onSuccess={refresh} />;
   if (!data.user.cardIssuedAt) {
     return (
       <AuthGate
@@ -69,13 +72,15 @@ export default function ProfilePage() {
       ? `${window.location.origin}${data.user.personalLinkPath}`
       : data.user.personalLinkPath;
 
+  const currentBirthValue = birthInput || data.user.birthDate || "";
+  const vipActive = data.user.vipStatus === "active";
+
   async function handleCopyLink() {
     try {
       await navigator.clipboard.writeText(personalLink);
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     } catch {
-      // Fallback
       window.prompt("Скопируйте вашу личную ссылку:", personalLink);
     }
   }
@@ -90,7 +95,7 @@ export default function ProfilePage() {
         });
         return;
       } catch {
-        // user cancelled
+        // cancelled
       }
     }
     await handleCopyLink();
@@ -116,17 +121,73 @@ export default function ProfilePage() {
     }
   }
 
+  async function handleSaveBirthday(e: React.FormEvent) {
+    e.preventDefault();
+    if (!currentBirthValue) return;
+    setSavingBirth(true);
+    setBirthSaved(null);
+    try {
+      const res = await fetch("/api/me/birthday", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "save_date", birthDate: currentBirthValue }),
+      });
+      const json = await res.json();
+      if (res.ok) {
+        setBirthSaved("Дата рождения сохранена!");
+        await refresh();
+      } else {
+        setBirthSaved(json.error || "Ошибка сохранения");
+      }
+    } finally {
+      setSavingBirth(false);
+    }
+  }
+
+  async function handleClaimBirthday() {
+    setSavingBirth(true);
+    setBirthSaved(null);
+    try {
+      const res = await fetch("/api/me/birthday", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "claim" }),
+      });
+      const json = await res.json();
+      if (res.ok) {
+        setBirthSaved(`С днём рождения! Начислено +${json.pointsAwarded} б. 🎂`);
+        await refresh();
+      } else {
+        setBirthSaved(json.error || "Ошибка");
+      }
+    } finally {
+      setSavingBirth(false);
+    }
+  }
+
   const joinedClubs = data.clubs.filter((c) => c.joined);
 
   return (
     <AppShell balance={data.balance} cardCode={data.user.cardCode}>
       <div className="space-y-5">
-        {/* Member Pass Card (Wallet-inspired) */}
-        <div className="overflow-hidden rounded-[28px] border border-white/15 bg-gradient-to-b from-[#da291c] via-[#7e120a] to-[#13161d] p-5 shadow-2xl shadow-red-950/50">
+        {/* Member Pass Card */}
+        <div
+          className={`overflow-hidden rounded-[28px] border p-5 shadow-2xl ${
+            vipActive
+              ? "border-amber-400/45 bg-gradient-to-b from-amber-600/80 via-[#4a3109] to-[#13161d] shadow-amber-950/40"
+              : "border-white/15 bg-gradient-to-b from-[#da291c] via-[#7e120a] to-[#13161d] shadow-red-950/50"
+          }`}
+        >
           <div className="flex items-center justify-between">
             <div>
-              <div className="text-[11px] font-extrabold uppercase tracking-widest text-white/75">
-                TIFO SCORE · КАРТА УЧАСТНИКА
+              <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-widest text-white/80">
+                <span>TIFO SCORE · КАРТА</span>
+                {vipActive && (
+                  <span className="inline-flex items-center gap-0.5 rounded bg-amber-400 px-1.5 py-0.5 text-[10px] font-black text-black">
+                    <Crown className="h-3 w-3" />
+                    VIP
+                  </span>
+                )}
               </div>
               <div className="mt-0.5 text-lg font-black tracking-tight text-white">
                 {data.user.cardCode}
@@ -155,7 +216,6 @@ export default function ProfilePage() {
             </div>
           </div>
 
-          {/* Owner & Stats Footer */}
           <div className="space-y-2.5">
             <div className="flex items-end justify-between gap-2">
               <div>
@@ -198,13 +258,70 @@ export default function ProfilePage() {
         >
           <Crown className="h-4 w-4" />
           <span>
-            {data.vipIntent.interested
+            {vipActive
+              ? "Управление VIP-подпиской (Активна)"
+              : data.user.vipStatus === "paused"
+              ? "VIP на паузе · Возобновить"
+              : data.vipIntent.interested
               ? "Вы записаны в VIP · Подробнее"
               : `Хочу в VIP (${data.settings.vip_price_kzt.toLocaleString("ru-RU")} ₸/мес)`}
           </span>
         </Link>
 
-        {/* Personal Magic Link Card (Checklist #2) */}
+        {/* Birthday Card (Stage 2) */}
+        <div className="rounded-3xl border border-white/10 bg-[#13161d] p-4 space-y-3">
+          <div className="flex items-start gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-pink-500/15 text-pink-400">
+              <Cake className="h-4 w-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-white">День рождения</h3>
+              <p className="mt-0.5 text-xs leading-relaxed text-zinc-400">
+                Укажите дату рождения — в ваш день (±3 дня) мы поздравим вас и
+                подарим <b className="text-amber-300">+{data.birthday.bonusPoints} баллов</b>!
+              </p>
+            </div>
+          </div>
+
+          {data.birthday.isBirthdayWindow && !data.birthday.claimedThisYear && (
+            <button
+              type="button"
+              disabled={savingBirth}
+              onClick={handleClaimBirthday}
+              className="w-full rounded-xl bg-gradient-to-r from-pink-500 to-amber-500 py-3 text-xs font-black text-white shadow-lg transition active:scale-[0.98]"
+            >
+              🎂 Забрать подарок на день рождения (+{data.birthday.bonusPoints} б.)
+            </button>
+          )}
+
+          {data.birthday.claimedThisYear && (
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-300">
+              Подарок на день рождения в этом году уже получен 🎂
+            </div>
+          )}
+
+          <form onSubmit={handleSaveBirthday} className="flex items-center gap-2">
+            <input
+              type="date"
+              value={currentBirthValue}
+              onChange={(e) => setBirthInput(e.target.value)}
+              className="flex-1 rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-xs text-white [color-scheme:dark]"
+            />
+            <button
+              type="submit"
+              disabled={savingBirth || !currentBirthValue}
+              className="rounded-xl bg-white/10 px-4 py-2.5 text-xs font-bold text-white hover:bg-white/15 disabled:opacity-50"
+            >
+              Сохранить
+            </button>
+          </form>
+
+          {birthSaved && (
+            <div className="text-xs font-semibold text-emerald-300">{birthSaved}</div>
+          )}
+        </div>
+
+        {/* Personal Magic Link Card */}
         <div className="rounded-3xl border border-white/10 bg-[#13161d] p-4 space-y-3">
           <div className="flex items-start gap-3">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400">
@@ -276,8 +393,8 @@ export default function ProfilePage() {
 
           {data.ledger.length === 0 ? (
             <div className="rounded-2xl bg-[#0d1016] px-4 py-6 text-center text-xs text-zinc-500">
-              Пока нет начислений. Приходите на просмотр матча и оставьте прогноз,
-              чтобы получить первые баллы!
+              Пока нет начислений. Приходите на просмотр матча, пройдите квиз или
+              оставьте прогноз!
             </div>
           ) : (
             <div className="divide-y divide-white/8">
@@ -329,7 +446,6 @@ export default function ProfilePage() {
           )}
         </section>
 
-        {/* Logout */}
         <button
           type="button"
           onClick={handleLogout}

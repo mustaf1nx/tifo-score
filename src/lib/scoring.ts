@@ -1,22 +1,21 @@
-import { getDb, runInTransaction } from "./db";
-import { formatCardCode, generateQrToken } from "./auth";
+import { queryAll, queryOne, runInTransaction } from "./db";
+import { computeEffectiveVipStatus, formatCardCode, generateQrToken, VipStatus } from "./auth";
 
 export interface ScoringSettings {
   points_attendance: number;
   points_outcome: number;
   points_exact_score: number;
+  points_birthday: number;
   vip_price_kzt: number;
   streak_enabled: boolean;
   streak_3_multiplier: number;
   streak_5_multiplier: number;
 }
 
-export function getScoringSettings(): ScoringSettings {
-  const db = getDb();
-  const rows = db.prepare(`SELECT key, value FROM settings`).all() as Array<{
-    key: string;
-    value: string;
-  }>;
+export async function getScoringSettings(): Promise<ScoringSettings> {
+  const rows = await queryAll<{ key: string; value: string }>(
+    `SELECT key, value FROM settings`
+  );
   const map = new Map(rows.map((r) => [r.key, r.value]));
   const num = (k: string, fallback: number) => {
     const v = Number(map.get(k));
@@ -26,6 +25,7 @@ export function getScoringSettings(): ScoringSettings {
     points_attendance: num("points_attendance", 10),
     points_outcome: num("points_outcome", 3),
     points_exact_score: num("points_exact_score", 10),
+    points_birthday: num("points_birthday", 20),
     vip_price_kzt: num("vip_price_kzt", 4990),
     streak_enabled: map.get("streak_enabled") === "1",
     streak_3_multiplier: num("streak_3_multiplier", 1.5),
@@ -33,86 +33,82 @@ export function getScoringSettings(): ScoringSettings {
   };
 }
 
-export function updateScoringSettings(patch: Partial<ScoringSettings>): ScoringSettings {
-  const db = getDb();
-  const upsert = db.prepare(`
-    INSERT INTO settings (key, value, updated_at)
-    VALUES (?, ?, datetime('now'))
-    ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')
-  `);
+export async function updateScoringSettings(
+  patch: Partial<ScoringSettings>
+): Promise<ScoringSettings> {
+  await runInTransaction(async (client) => {
+    const upsert = async (key: string, value: string) => {
+      await client.query(
+        `INSERT INTO settings (key, value, updated_at)
+         VALUES ($1, $2, NOW())
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
+        [key, value]
+      );
+    };
 
-  runInTransaction(() => {
     if (patch.points_attendance !== undefined) {
-      upsert.run("points_attendance", String(patch.points_attendance));
+      await upsert("points_attendance", String(patch.points_attendance));
     }
     if (patch.points_outcome !== undefined) {
-      upsert.run("points_outcome", String(patch.points_outcome));
+      await upsert("points_outcome", String(patch.points_outcome));
     }
     if (patch.points_exact_score !== undefined) {
-      upsert.run("points_exact_score", String(patch.points_exact_score));
+      await upsert("points_exact_score", String(patch.points_exact_score));
+    }
+    if (patch.points_birthday !== undefined) {
+      await upsert("points_birthday", String(patch.points_birthday));
     }
     if (patch.vip_price_kzt !== undefined) {
-      upsert.run("vip_price_kzt", String(patch.vip_price_kzt));
+      await upsert("vip_price_kzt", String(patch.vip_price_kzt));
     }
     if (patch.streak_enabled !== undefined) {
-      upsert.run("streak_enabled", patch.streak_enabled ? "1" : "0");
+      await upsert("streak_enabled", patch.streak_enabled ? "1" : "0");
     }
     if (patch.streak_3_multiplier !== undefined) {
-      upsert.run("streak_3_multiplier", String(patch.streak_3_multiplier));
+      await upsert("streak_3_multiplier", String(patch.streak_3_multiplier));
     }
     if (patch.streak_5_multiplier !== undefined) {
-      upsert.run("streak_5_multiplier", String(patch.streak_5_multiplier));
+      await upsert("streak_5_multiplier", String(patch.streak_5_multiplier));
     }
   });
 
   return getScoringSettings();
 }
 
-/**
- * Balance is ALWAYS calculated as the sum of non-voided ledger entries.
- */
-export function getUserBalance(userId: number): number {
-  const db = getDb();
-  const row = db
-    .prepare(
-      `SELECT COALESCE(SUM(points), 0) AS total FROM point_ledger WHERE user_id = ? AND voided_at IS NULL`
-    )
-    .get(userId) as { total: number };
-  return Math.round((row?.total ?? 0) * 100) / 100;
+export async function getUserBalance(userId: number): Promise<number> {
+  const row = await queryOne<{ total: number }>(
+    `SELECT COALESCE(SUM(points), 0)::double precision AS total
+     FROM point_ledger
+     WHERE user_id = $1 AND voided_at IS NULL`,
+    [userId]
+  );
+  return Math.round((Number(row?.total) || 0) * 100) / 100;
 }
 
-/**
- * Computes consecutive club-viewing attendance streak for a user in a club.
- * Only counts matches where is_club_viewing = 1 ordered by kickoff_at.
- */
-export function getUserViewingStreak(userId: number, clubId?: number): number {
-  const db = getDb();
-  const allMatches = (
-    clubId
-      ? db
-          .prepare(
-            `SELECT id, kickoff_at FROM matches WHERE is_club_viewing = 1 AND club_id = ?`
-          )
-          .all(clubId)
-      : db
-          .prepare(`SELECT id, kickoff_at FROM matches WHERE is_club_viewing = 1`)
-          .all()
-  ) as Array<{ id: number; kickoff_at: string }>;
+export async function getUserViewingStreak(
+  userId: number,
+  clubId?: number
+): Promise<number> {
+  const allMatches = clubId
+    ? await queryAll<{ id: number; kickoff_at: string | Date }>(
+        `SELECT id, kickoff_at FROM matches WHERE is_club_viewing = TRUE AND club_id = $1`,
+        [clubId]
+      )
+    : await queryAll<{ id: number; kickoff_at: string | Date }>(
+        `SELECT id, kickoff_at FROM matches WHERE is_club_viewing = TRUE`
+      );
 
   if (allMatches.length === 0) return 0;
 
-  const checkins = db
-    .prepare(
-      `SELECT DISTINCT match_id FROM checkins WHERE user_id = ? AND cancelled_at IS NULL`
-    )
-    .all(userId) as Array<{ match_id: number }>;
+  const checkins = await queryAll<{ match_id: number }>(
+    `SELECT DISTINCT match_id FROM checkins WHERE user_id = $1 AND cancelled_at IS NULL`,
+    [userId]
+  );
   const attendedSet = new Set(checkins.map((c) => c.match_id));
 
-  // Only matches that already started (or that the fan already attended, e.g. arrived
-  // before kickoff) count. A missed past viewing breaks the streak.
   const now = Date.now();
   const relevant = allMatches
-    .map((m) => ({ id: m.id, ts: Date.parse(m.kickoff_at) }))
+    .map((m) => ({ id: m.id, ts: new Date(m.kickoff_at).getTime() }))
     .filter((m) => attendedSet.has(m.id) || (Number.isFinite(m.ts) && m.ts <= now))
     .sort((a, b) => b.ts - a.ts || b.id - a.id);
 
@@ -124,148 +120,148 @@ export function getUserViewingStreak(userId: number, clubId?: number): number {
   return streak;
 }
 
-export function issueMemberCard(userId: number) {
-  return runInTransaction((db) => {
-    const existing = db
-      .prepare(`SELECT * FROM users WHERE id = ?`)
-      .get(userId) as {
+export async function issueMemberCard(userId: number) {
+  return runInTransaction(async (client) => {
+    // Advisory lock ensures sequential card_number has zero race conditions under concurrent signups
+    await client.query(`SELECT pg_advisory_xact_lock(7150001)`);
+
+    const existingRes = await client.query<{
       id: number;
       card_number: number | null;
       card_code: string | null;
       qr_token: string | null;
-      card_issued_at: string | null;
-    } | undefined;
-
+      card_issued_at: string | Date | null;
+    }>(`SELECT id, card_number, card_code, qr_token, card_issued_at FROM users WHERE id = $1`, [
+      userId,
+    ]);
+    const existing = existingRes.rows[0];
     if (!existing) {
       throw new Error("Пользователь не найден");
     }
-
     if (existing.card_number && existing.qr_token && existing.card_issued_at) {
       return existing;
     }
 
-    const maxRow = db
-      .prepare(`SELECT COALESCE(MAX(card_number), 0) AS max_num FROM users`)
-      .get() as { max_num: number };
-    const nextNum = (maxRow?.max_num ?? 0) + 1;
+    const maxRes = await client.query<{ max_num: number }>(
+      `SELECT COALESCE(MAX(card_number), 0)::int AS max_num FROM users`
+    );
+    const nextNum = (maxRes.rows[0]?.max_num ?? 0) + 1;
     const cardCode = formatCardCode(nextNum);
     const qrToken = generateQrToken(nextNum);
 
-    db.prepare(`
-      UPDATE users
-      SET card_number = ?, card_code = ?, qr_token = ?, card_issued_at = datetime('now')
-      WHERE id = ?
-    `).run(nextNum, cardCode, qrToken, userId);
-
-    return db.prepare(`SELECT * FROM users WHERE id = ?`).get(userId);
+    const updatedRes = await client.query<{
+      id: number;
+      card_number: number;
+      card_code: string;
+      qr_token: string;
+      card_issued_at: string | Date;
+    }>(
+      `UPDATE users
+       SET card_number = $1, card_code = $2, qr_token = $3, card_issued_at = NOW()
+       WHERE id = $4
+       RETURNING id, card_number, card_code, qr_token, card_issued_at`,
+      [nextNum, cardCode, qrToken, userId]
+    );
+    return updatedRes.rows[0];
   });
 }
 
 export function isPredictionOpen(match: {
-  kickoff_at: string;
+  kickoff_at: string | Date;
   status: string;
-  predictions_locked: number;
+  predictions_locked: boolean;
 }): boolean {
   if (match.status !== "scheduled") return false;
-  if (match.predictions_locked === 1) return false;
-  const kickoffMs = Date.parse(match.kickoff_at);
+  if (match.predictions_locked) return false;
+  const kickoffMs = new Date(match.kickoff_at).getTime();
   if (Number.isFinite(kickoffMs) && Date.now() >= kickoffMs) {
     return false;
   }
   return true;
 }
 
-/**
- * Settles match final score and awards prediction points transactionally.
- * Re-running with corrected score cleanly voids previous prediction entries for this match.
- */
-export function settleMatchScore(
+export async function settleMatchScore(
   matchId: number,
   homeScore: number,
   awayScore: number,
   actor = "admin"
 ) {
-  const settings = getScoringSettings();
+  const settings = await getScoringSettings();
 
-  return runInTransaction((db) => {
-    const match = db
-      .prepare(`SELECT * FROM matches WHERE id = ?`)
-      .get(matchId) as {
+  return runInTransaction(async (client) => {
+    const matchRes = await client.query<{
       id: number;
       club_id: number;
       home_team: string;
       away_team: string;
-    } | undefined;
-
+    }>(`SELECT id, club_id, home_team, away_team FROM matches WHERE id = $1`, [
+      matchId,
+    ]);
+    const match = matchRes.rows[0];
     if (!match) {
       throw new Error("Матч не найден");
     }
 
-    // Save final score and close match
-    db.prepare(`
-      UPDATE matches
-      SET home_score = ?, away_score = ?, status = 'finished', predictions_locked = 1, scored_at = datetime('now')
-      WHERE id = ?
-    `).run(homeScore, awayScore, matchId);
+    await client.query(
+      `UPDATE matches
+       SET home_score = $1, away_score = $2, status = 'finished', predictions_locked = TRUE, scored_at = NOW()
+       WHERE id = $3`,
+      [homeScore, awayScore, matchId]
+    );
 
-    // Void any previously issued prediction points for this match (idempotent recalculation)
-    db.prepare(`
-      UPDATE point_ledger
-      SET voided_at = datetime('now'), voided_by = ?, void_reason = 'Пересчёт итогового счёта матча'
-      WHERE match_id = ? AND type IN ('prediction_outcome', 'prediction_exact') AND voided_at IS NULL
-    `).run(actor, matchId);
+    await client.query(
+      `UPDATE point_ledger
+       SET voided_at = NOW(), voided_by = $1, void_reason = 'Пересчёт итогового счёта матча'
+       WHERE match_id = $2 AND type IN ('prediction_outcome', 'prediction_exact') AND voided_at IS NULL`,
+      [actor, matchId]
+    );
 
-    const predictions = db
-      .prepare(`
-        SELECT p.id, p.user_id, p.home_score, p.away_score, u.full_name
-        FROM predictions p
-        JOIN users u ON u.id = p.user_id
-        WHERE p.match_id = ?
-      `)
-      .all(matchId) as Array<{
+    const predsRes = await client.query<{
       id: number;
       user_id: number;
       home_score: number;
       away_score: number;
-      full_name: string;
-    }>;
+    }>(
+      `SELECT id, user_id, home_score, away_score FROM predictions WHERE match_id = $1`,
+      [matchId]
+    );
 
     const actualOutcome = Math.sign(homeScore - awayScore);
-    const insertLedger = db.prepare(`
-      INSERT INTO point_ledger (user_id, match_id, club_id, type, points, multiplier, note, created_by)
-      VALUES (?, ?, ?, ?, ?, 1, ?, ?)
-    `);
-
     let exactCount = 0;
     let outcomeCount = 0;
     let totalPointsAwarded = 0;
 
-    for (const p of predictions) {
+    for (const p of predsRes.rows) {
       const predOutcome = Math.sign(p.home_score - p.away_score);
       if (p.home_score === homeScore && p.away_score === awayScore) {
-        // Exact score replaces outcome points (NOT added together!)
         exactCount++;
         totalPointsAwarded += settings.points_exact_score;
-        insertLedger.run(
-          p.user_id,
-          matchId,
-          match.club_id,
-          "prediction_exact",
-          settings.points_exact_score,
-          `Точный счёт ${p.home_score}:${p.away_score} (${match.home_team} — ${match.away_team})`,
-          actor
+        await client.query(
+          `INSERT INTO point_ledger (user_id, match_id, club_id, type, points, multiplier, note, created_by)
+           VALUES ($1, $2, $3, 'prediction_exact', $4, 1, $5, $6)`,
+          [
+            p.user_id,
+            matchId,
+            match.club_id,
+            settings.points_exact_score,
+            `Точный счёт ${p.home_score}:${p.away_score} (${match.home_team} — ${match.away_team})`,
+            actor,
+          ]
         );
       } else if (predOutcome === actualOutcome) {
         outcomeCount++;
         totalPointsAwarded += settings.points_outcome;
-        insertLedger.run(
-          p.user_id,
-          matchId,
-          match.club_id,
-          "prediction_outcome",
-          settings.points_outcome,
-          `Угадан исход (${p.home_score}:${p.away_score} при счёте ${homeScore}:${awayScore})`,
-          actor
+        await client.query(
+          `INSERT INTO point_ledger (user_id, match_id, club_id, type, points, multiplier, note, created_by)
+           VALUES ($1, $2, $3, 'prediction_outcome', $4, 1, $5, $6)`,
+          [
+            p.user_id,
+            matchId,
+            match.club_id,
+            settings.points_outcome,
+            `Угадан исход (${p.home_score}:${p.away_score} при счёте ${homeScore}:${awayScore})`,
+            actor,
+          ]
         );
       }
     }
@@ -274,7 +270,7 @@ export function settleMatchScore(
       matchId,
       homeScore,
       awayScore,
-      predictionsEvaluated: predictions.length,
+      predictionsEvaluated: predsRes.rows.length,
       exactCount,
       outcomeCount,
       totalPointsAwarded,
@@ -290,72 +286,82 @@ export interface LeaderboardRow {
   points: number;
   attendanceCount: number;
   clubs: Array<{ id: number; name: string; badgeText: string; accentColor: string }>;
+  isVipActive: boolean;
   isVipIntent: boolean;
 }
 
-export function getLeaderboard(clubId?: number): LeaderboardRow[] {
-  const db = getDb();
+export async function getLeaderboard(clubId?: number): Promise<LeaderboardRow[]> {
+  const users = clubId
+    ? await queryAll<{
+        id: number;
+        full_name: string;
+        card_code: string | null;
+        vip_status: VipStatus;
+        vip_expires_at: string | Date | null;
+        points: number;
+        attendance_count: number;
+        is_vip_intent: boolean;
+      }>(
+        `SELECT
+           u.id,
+           u.full_name,
+           u.card_code,
+           u.vip_status,
+           u.vip_expires_at,
+           COALESCE(SUM(CASE WHEN l.voided_at IS NULL THEN l.points ELSE 0 END), 0)::double precision AS points,
+           (
+             SELECT COUNT(*)::int FROM checkins c
+             JOIN matches mm ON mm.id = c.match_id
+             WHERE c.user_id = u.id AND c.cancelled_at IS NULL AND mm.club_id = $1
+           ) AS attendance_count,
+           EXISTS(SELECT 1 FROM vip_intents v WHERE v.user_id = u.id) AS is_vip_intent
+         FROM users u
+         JOIN club_memberships cm ON cm.user_id = u.id AND cm.club_id = $1
+         LEFT JOIN point_ledger l ON l.user_id = u.id AND l.club_id = $1
+         GROUP BY u.id
+         ORDER BY points DESC, attendance_count DESC, u.created_at ASC`,
+        [clubId]
+      )
+    : await queryAll<{
+        id: number;
+        full_name: string;
+        card_code: string | null;
+        vip_status: VipStatus;
+        vip_expires_at: string | Date | null;
+        points: number;
+        attendance_count: number;
+        is_vip_intent: boolean;
+      }>(
+        `SELECT
+           u.id,
+           u.full_name,
+           u.card_code,
+           u.vip_status,
+           u.vip_expires_at,
+           COALESCE(SUM(CASE WHEN l.voided_at IS NULL THEN l.points ELSE 0 END), 0)::double precision AS points,
+           (
+             SELECT COUNT(*)::int FROM checkins c
+             WHERE c.user_id = u.id AND c.cancelled_at IS NULL
+           ) AS attendance_count,
+           EXISTS(SELECT 1 FROM vip_intents v WHERE v.user_id = u.id) AS is_vip_intent
+         FROM users u
+         LEFT JOIN point_ledger l ON l.user_id = u.id
+         GROUP BY u.id
+         ORDER BY points DESC, attendance_count DESC, u.created_at ASC`
+      );
 
-  const users = (
-    clubId
-      ? db
-          .prepare(`
-            SELECT
-              u.id,
-              u.full_name,
-              u.card_code,
-              COALESCE(SUM(CASE WHEN l.voided_at IS NULL THEN l.points ELSE 0 END), 0) AS points,
-              (
-                SELECT COUNT(*) FROM checkins c
-                JOIN matches mm ON mm.id = c.match_id
-                WHERE c.user_id = u.id AND c.cancelled_at IS NULL AND mm.club_id = ?
-              ) AS attendance_count,
-              EXISTS(SELECT 1 FROM vip_intents v WHERE v.user_id = u.id) AS is_vip_intent
-            FROM users u
-            JOIN club_memberships cm ON cm.user_id = u.id AND cm.club_id = ?
-            LEFT JOIN point_ledger l ON l.user_id = u.id AND l.club_id = ?
-            GROUP BY u.id
-            ORDER BY points DESC, attendance_count DESC, u.created_at ASC
-          `)
-          .all(clubId, clubId, clubId)
-      : db
-          .prepare(`
-            SELECT
-              u.id,
-              u.full_name,
-              u.card_code,
-              COALESCE(SUM(CASE WHEN l.voided_at IS NULL THEN l.points ELSE 0 END), 0) AS points,
-              (SELECT COUNT(*) FROM checkins c WHERE c.user_id = u.id AND c.cancelled_at IS NULL) AS attendance_count,
-              EXISTS(SELECT 1 FROM vip_intents v WHERE v.user_id = u.id) AS is_vip_intent
-            FROM users u
-            LEFT JOIN point_ledger l ON l.user_id = u.id
-            GROUP BY u.id
-            ORDER BY points DESC, attendance_count DESC, u.created_at ASC
-          `)
-          .all()
-  ) as Array<{
-    id: number;
-    full_name: string;
-    card_code: string | null;
-    points: number;
-    attendance_count: number;
-    is_vip_intent: number;
-  }>;
-
-  const memberships = db
-    .prepare(`
-      SELECT cm.user_id, c.id, c.name, c.badge_text, c.accent_color
-      FROM club_memberships cm
-      JOIN clubs c ON c.id = cm.club_id
-      ORDER BY c.sort_order ASC
-    `)
-    .all() as Array<{
+  const memberships = await queryAll<{
     user_id: number;
     id: number;
     name: string;
     badge_text: string;
     accent_color: string;
-  }>;
+  }>(
+    `SELECT cm.user_id, c.id, c.name, c.badge_text, c.accent_color
+     FROM club_memberships cm
+     JOIN clubs c ON c.id = cm.club_id
+     ORDER BY c.sort_order ASC`
+  );
 
   const clubMap = new Map<
     number,
@@ -377,9 +383,66 @@ export function getLeaderboard(clubId?: number): LeaderboardRow[] {
     userId: u.id,
     fullName: u.full_name,
     cardCode: u.card_code,
-    points: Math.round((u.points ?? 0) * 100) / 100,
-    attendanceCount: u.attendance_count,
+    points: Math.round((Number(u.points) || 0) * 100) / 100,
+    attendanceCount: Number(u.attendance_count) || 0,
     clubs: clubMap.get(u.id) ?? [],
+    isVipActive: computeEffectiveVipStatus(u) === "active",
     isVipIntent: Boolean(u.is_vip_intent),
   }));
+}
+
+/**
+ * Checks whether today (Asia/Almaty UTC+5) is within ±3 days of the member's birthday.
+ */
+export function getBirthdayWindowInfo(birthDateIso: string | null): {
+  isBirthdayWindow: boolean;
+  isExactBirthday: boolean;
+  daysUntil: number | null;
+  currentYear: number;
+} {
+  const nowAlmaty = new Date(Date.now() + 5 * 60 * 60 * 1000);
+  const currentYear = nowAlmaty.getUTCFullYear();
+  if (!birthDateIso || birthDateIso.length < 10) {
+    return { isBirthdayWindow: false, isExactBirthday: false, daysUntil: null, currentYear };
+  }
+  const month = Number(birthDateIso.slice(5, 7));
+  const day = Number(birthDateIso.slice(8, 10));
+  if (!Number.isInteger(month) || !Number.isInteger(day)) {
+    return { isBirthdayWindow: false, isExactBirthday: false, daysUntil: null, currentYear };
+  }
+
+  const todayMidnight = Date.UTC(
+    currentYear,
+    nowAlmaty.getUTCMonth(),
+    nowAlmaty.getUTCDate()
+  );
+
+  const candidates = [
+    Date.UTC(currentYear - 1, month - 1, day),
+    Date.UTC(currentYear, month - 1, day),
+    Date.UTC(currentYear + 1, month - 1, day),
+  ];
+
+  let minAbsDiff = Infinity;
+  let signedDiff = 0;
+  for (const c of candidates) {
+    const diffDays = Math.round((c - todayMidnight) / (24 * 60 * 60 * 1000));
+    if (Math.abs(diffDays) < minAbsDiff) {
+      minAbsDiff = Math.abs(diffDays);
+      signedDiff = diffDays;
+    }
+  }
+
+  const nextCandidate =
+    Date.UTC(currentYear, month - 1, day) >= todayMidnight
+      ? Date.UTC(currentYear, month - 1, day)
+      : Date.UTC(currentYear + 1, month - 1, day);
+  const daysUntil = Math.round((nextCandidate - todayMidnight) / (24 * 60 * 60 * 1000));
+
+  return {
+    isBirthdayWindow: Math.abs(signedDiff) <= 3,
+    isExactBirthday: signedDiff === 0,
+    daysUntil,
+    currentYear,
+  };
 }

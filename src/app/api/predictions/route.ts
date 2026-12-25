@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getDb } from "@/lib/db";
+import { query, queryOne } from "@/lib/db";
 import { getCurrentMember } from "@/lib/auth";
 import { isPredictionOpen } from "@/lib/scoring";
 
@@ -30,29 +30,24 @@ export async function POST(request: Request) {
       );
     }
 
-    const db = getDb();
-    const match = db
-      .prepare(`SELECT * FROM matches WHERE id = ?`)
-      .get(matchId) as
-      | {
-          id: number;
-          club_id: number;
-          kickoff_at: string;
-          status: string;
-          predictions_locked: number;
-        }
-      | undefined;
+    const match = await queryOne<{
+      id: number;
+      club_id: number;
+      kickoff_at: string | Date;
+      status: string;
+      predictions_locked: boolean;
+    }>(`SELECT id, club_id, kickoff_at, status, predictions_locked FROM matches WHERE id = $1`, [
+      matchId,
+    ]);
 
     if (!match) {
       return NextResponse.json({ error: "Матч не найден" }, { status: 404 });
     }
 
-    // Rule from TZ: "Прогноз могут ставить все, даже те, кто не пришёл на матч, но состоит в клубе."
-    const isMember = db
-      .prepare(
-        `SELECT 1 FROM club_memberships WHERE user_id = ? AND club_id = ?`
-      )
-      .get(member.id, match.club_id);
+    const isMember = await queryOne<{ ok: number }>(
+      `SELECT 1 AS ok FROM club_memberships WHERE user_id = $1 AND club_id = $2`,
+      [member.id, match.club_id]
+    );
 
     if (!isMember) {
       return NextResponse.json(
@@ -61,7 +56,6 @@ export async function POST(request: Request) {
       );
     }
 
-    // Rule from TZ: "После начала матча прогноз нельзя поставить или изменить"
     if (!isPredictionOpen(match)) {
       return NextResponse.json(
         { error: "Матч уже начался — прогноз больше нельзя поставить или изменить" },
@@ -69,21 +63,17 @@ export async function POST(request: Request) {
       );
     }
 
-    db.prepare(`
-      INSERT INTO predictions (user_id, match_id, home_score, away_score, updated_at)
-      VALUES (?, ?, ?, ?, datetime('now'))
-      ON CONFLICT(user_id, match_id) DO UPDATE SET
-        home_score = excluded.home_score,
-        away_score = excluded.away_score,
-        updated_at = datetime('now')
-    `).run(member.id, matchId, homeScore, awayScore);
+    await query(
+      `INSERT INTO predictions (user_id, match_id, home_score, away_score, updated_at)
+       VALUES ($1, $2, $3, $4, NOW())
+       ON CONFLICT (user_id, match_id) DO UPDATE SET
+         home_score = EXCLUDED.home_score,
+         away_score = EXCLUDED.away_score,
+         updated_at = NOW()`,
+      [member.id, matchId, homeScore, awayScore]
+    );
 
-    return NextResponse.json({
-      ok: true,
-      matchId,
-      homeScore,
-      awayScore,
-    });
+    return NextResponse.json({ ok: true, matchId, homeScore, awayScore });
   } catch (err) {
     console.error("Prediction error:", err);
     return NextResponse.json(

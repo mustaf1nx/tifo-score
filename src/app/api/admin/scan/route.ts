@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getDb, runInTransaction } from "@/lib/db";
+import { queryOne, runInTransaction } from "@/lib/db";
 import {
   formatPhoneDisplay,
   isAdminAuthenticated,
@@ -39,18 +39,15 @@ export async function POST(request: Request) {
       );
     }
 
-    const db = getDb();
-    const match = db
-      .prepare(`SELECT * FROM matches WHERE id = ?`)
-      .get(matchId) as
-      | {
-          id: number;
-          club_id: number;
-          home_team: string;
-          away_team: string;
-          is_club_viewing: number;
-        }
-      | undefined;
+    const match = await queryOne<{
+      id: number;
+      club_id: number;
+      home_team: string;
+      away_team: string;
+      is_club_viewing: boolean;
+    }>(`SELECT id, club_id, home_team, away_team, is_club_viewing FROM matches WHERE id = $1`, [
+      matchId,
+    ]);
 
     if (!match) {
       return NextResponse.json(
@@ -59,80 +56,72 @@ export async function POST(request: Request) {
       );
     }
 
-    // Resolve user by exact QR token, card code (TS-0001), numeric card number, or phone
     const upper = rawCode.toUpperCase();
     const numericCandidate = Number(rawCode.replace(/^TS-?/i, ""));
     const phoneCandidate = normalizePhone(rawCode);
 
-    let user = db
-      .prepare(`SELECT * FROM users WHERE qr_token = ? OR UPPER(card_code) = ?`)
-      .get(rawCode, upper) as UserRecord | undefined;
+    let user = await queryOne<UserRecord>(
+      `SELECT * FROM users WHERE qr_token = $1 OR UPPER(card_code) = $2`,
+      [rawCode, upper]
+    );
 
     if (!user && Number.isInteger(numericCandidate) && numericCandidate > 0 && rawCode.length <= 8) {
-      user = db
-        .prepare(`SELECT * FROM users WHERE card_number = ?`)
-        .get(numericCandidate) as UserRecord | undefined;
+      user = await queryOne<UserRecord>(
+        `SELECT * FROM users WHERE card_number = $1`,
+        [numericCandidate]
+      );
     }
 
     if (!user && phoneCandidate.length >= 10) {
-      user = db
-        .prepare(`SELECT * FROM users WHERE phone_normalized = ?`)
-        .get(phoneCandidate) as UserRecord | undefined;
+      user = await queryOne<UserRecord>(
+        `SELECT * FROM users WHERE phone_normalized = $1`,
+        [phoneCandidate]
+      );
     }
 
     if (!user) {
       return NextResponse.json(
-        {
-          status: "not_found",
-          error: `Участник по коду «${rawCode}» не найден`,
-        },
+        { status: "not_found", error: `Участник по коду «${rawCode}» не найден` },
         { status: 404 }
       );
     }
 
-    const settings = getScoringSettings();
+    const settings = await getScoringSettings();
+    const currentStreakBefore = match.is_club_viewing
+      ? await getUserViewingStreak(user.id, match.club_id)
+      : 0;
 
-    const result = runInTransaction((txDb) => {
-      // Idempotency check: active checkin for (user_id, match_id)
-      const existingCheckin = txDb
-        .prepare(`
-          SELECT id, scanned_at FROM checkins
-          WHERE user_id = ? AND match_id = ? AND cancelled_at IS NULL
-        `)
-        .get(user.id, match.id) as { id: number; scanned_at: string } | undefined;
+    const result = await runInTransaction(async (client) => {
+      const existingRes = await client.query<{ id: number; scanned_at: string | Date }>(
+        `SELECT id, scanned_at FROM checkins
+         WHERE user_id = $1 AND match_id = $2 AND cancelled_at IS NULL`,
+        [user!.id, match.id]
+      );
 
-      if (existingCheckin) {
+      if (existingRes.rows[0]) {
         return {
           status: "already_checked_in" as const,
-          checkinId: existingCheckin.id,
-          scannedAt: existingCheckin.scanned_at,
+          checkinId: existingRes.rows[0].id,
+          scannedAt: new Date(existingRes.rows[0].scanned_at).toISOString(),
           pointsAwarded: 0,
           multiplier: 1,
-          streak: getUserViewingStreak(user.id, match.club_id),
+          streak: currentStreakBefore,
         };
       }
 
-      // Insert active checkin
-      const checkinInfo = txDb
-        .prepare(`
-          INSERT INTO checkins (user_id, match_id, scanned_by)
-          VALUES (?, ?, 'admin')
-        `)
-        .run(user.id, match.id);
-      const checkinId = Number(checkinInfo.lastInsertRowid);
-
-      // Compute streak after this checkin
-      const streak = match.is_club_viewing
-        ? getUserViewingStreak(user.id, match.club_id)
-        : 0;
+      const insRes = await client.query<{ id: number; scanned_at: string | Date }>(
+        `INSERT INTO checkins (user_id, match_id, scanned_by)
+         VALUES ($1, $2, 'admin')
+         RETURNING id, scanned_at`,
+        [user!.id, match.id]
+      );
+      const checkinId = insRes.rows[0].id;
+      const streak = match.is_club_viewing ? currentStreakBefore + 1 : 0;
 
       let multiplier = 1;
       if (settings.streak_enabled && match.is_club_viewing) {
-        if (streak >= 5) {
-          multiplier = settings.streak_5_multiplier;
-        } else if (streak >= 3) {
-          multiplier = settings.streak_3_multiplier;
-        }
+        if (streak >= 5) multiplier = settings.streak_5_multiplier;
+        else if (streak >= 3) multiplier = settings.streak_3_multiplier;
       }
 
       const pointsAwarded =
@@ -143,36 +132,23 @@ export async function POST(request: Request) {
           ? `Пришёл на просмотр (${match.home_team} — ${match.away_team}, серия ${streak}, ×${multiplier})`
           : `Пришёл на просмотр (${match.home_team} — ${match.away_team})`;
 
-      txDb
-        .prepare(`
-          INSERT INTO point_ledger (user_id, match_id, club_id, checkin_id, type, points, multiplier, note, created_by)
-          VALUES (?, ?, ?, ?, 'attendance', ?, ?, ?, 'admin')
-        `)
-        .run(
-          user.id,
-          match.id,
-          match.club_id,
-          checkinId,
-          pointsAwarded,
-          multiplier,
-          note
-        );
-
-      const createdRow = txDb
-        .prepare(`SELECT scanned_at FROM checkins WHERE id = ?`)
-        .get(checkinId) as { scanned_at: string };
+      await client.query(
+        `INSERT INTO point_ledger (user_id, match_id, club_id, checkin_id, type, points, multiplier, note, created_by)
+         VALUES ($1, $2, $3, $4, 'attendance', $5, $6, $7, 'admin')`,
+        [user!.id, match.id, match.club_id, checkinId, pointsAwarded, multiplier, note]
+      );
 
       return {
         status: "checked_in" as const,
         checkinId,
-        scannedAt: createdRow.scanned_at,
+        scannedAt: new Date(insRes.rows[0].scanned_at).toISOString(),
         pointsAwarded,
         multiplier,
         streak,
       };
     });
 
-    const balance = getUserBalance(user.id);
+    const balance = await getUserBalance(user.id);
 
     return NextResponse.json({
       ...result,

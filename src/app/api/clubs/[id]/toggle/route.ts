@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getDb } from "@/lib/db";
+import { query, queryOne } from "@/lib/db";
 import { getCurrentMember } from "@/lib/auth";
 
 export async function POST(
@@ -17,23 +17,26 @@ export async function POST(
     return NextResponse.json({ error: "Некорректный ID сообщества" }, { status: 400 });
   }
 
-  const db = getDb();
-  const club = db.prepare(`SELECT id FROM clubs WHERE id = ?`).get(clubId);
+  const club = await queryOne<{ id: number }>(`SELECT id FROM clubs WHERE id = $1`, [
+    clubId,
+  ]);
   if (!club) {
     return NextResponse.json({ error: "Сообщество не найдено" }, { status: 404 });
   }
 
-  const existing = db
-    .prepare(`SELECT id FROM club_memberships WHERE user_id = ? AND club_id = ?`)
-    .get(member.id, clubId) as { id: number } | undefined;
+  const existing = await queryOne<{ id: number }>(
+    `SELECT id FROM club_memberships WHERE user_id = $1 AND club_id = $2`,
+    [member.id, clubId]
+  );
 
   if (existing) {
-    db.prepare(`DELETE FROM club_memberships WHERE id = ?`).run(existing.id);
+    await query(`DELETE FROM club_memberships WHERE id = $1`, [existing.id]);
     return NextResponse.json({ clubId, joined: false });
   } else {
-    db.prepare(
-      `INSERT INTO club_memberships (user_id, club_id) VALUES (?, ?)`
-    ).run(member.id, clubId);
+    await query(
+      `INSERT INTO club_memberships (user_id, club_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+      [member.id, clubId]
+    );
     return NextResponse.json({ clubId, joined: true });
   }
 }

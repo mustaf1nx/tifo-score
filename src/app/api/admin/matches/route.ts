@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getDb } from "@/lib/db";
+import { queryOne } from "@/lib/db";
 import { isAdminAuthenticated } from "@/lib/auth";
 
 export async function POST(request: Request) {
@@ -14,7 +14,7 @@ export async function POST(request: Request) {
   const tournament = String(body.tournament ?? "Матч клуба").trim();
   const location = String(body.location ?? "Просмотр в баре (Алматы)").trim();
   const kickoffAt = String(body.kickoffAt ?? "").trim();
-  const isClubViewing = body.isClubViewing === false ? 0 : 1;
+  const isClubViewing = body.isClubViewing !== false;
 
   if (!Number.isInteger(clubId) || !homeTeam || !awayTeam || !kickoffAt) {
     return NextResponse.json(
@@ -23,13 +23,12 @@ export async function POST(request: Request) {
     );
   }
 
-  const db = getDb();
-  const info = db
-    .prepare(`
-      INSERT INTO matches (club_id, home_team, away_team, tournament, location, kickoff_at, is_club_viewing)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `)
-    .run(clubId, homeTeam, awayTeam, tournament, location, kickoffAt, isClubViewing);
+  const created = await queryOne<{ id: number }>(
+    `INSERT INTO matches (club_id, home_team, away_team, tournament, location, kickoff_at, is_club_viewing)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     RETURNING id`,
+    [clubId, homeTeam, awayTeam, tournament, location, kickoffAt, isClubViewing]
+  );
 
-  return NextResponse.json({ ok: true, matchId: Number(info.lastInsertRowid) }, { status: 201 });
+  return NextResponse.json({ ok: true, matchId: created!.id }, { status: 201 });
 }

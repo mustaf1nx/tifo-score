@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
-import { getDb } from "@/lib/db";
+import { query, queryOne } from "@/lib/db";
 import { isAdminAuthenticated } from "@/lib/auth";
 import { getUserBalance } from "@/lib/scoring";
 
-/** Manual bonus / penalty, recorded in the ledger (type = manual_adjustment). */
 export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> }
@@ -31,25 +30,27 @@ export async function POST(
     return NextResponse.json({ error: "Укажите причину корректировки" }, { status: 400 });
   }
 
-  const db = getDb();
-  const user = db.prepare(`SELECT id FROM users WHERE id = ?`).get(userId);
+  const user = await queryOne<{ id: number }>(`SELECT id FROM users WHERE id = $1`, [
+    userId,
+  ]);
   if (!user) {
     return NextResponse.json({ error: "Участник не найден" }, { status: 404 });
   }
 
-  // Attribute to the selected club (or the fan's first club) so it shows in club ratings
   let clubId: number | null = Number.isInteger(Number(body.clubId)) ? Number(body.clubId) : null;
   if (!clubId) {
-    const first = db
-      .prepare(`SELECT club_id FROM club_memberships WHERE user_id = ? ORDER BY id LIMIT 1`)
-      .get(userId) as { club_id: number } | undefined;
+    const first = await queryOne<{ club_id: number }>(
+      `SELECT club_id FROM club_memberships WHERE user_id = $1 ORDER BY id LIMIT 1`,
+      [userId]
+    );
     clubId = first?.club_id ?? null;
   }
 
-  db.prepare(`
-    INSERT INTO point_ledger (user_id, club_id, type, points, note, created_by)
-    VALUES (?, ?, 'manual_adjustment', ?, ?, 'admin')
-  `).run(userId, clubId, Math.round(points * 100) / 100, note);
+  await query(
+    `INSERT INTO point_ledger (user_id, club_id, type, points, note, created_by)
+     VALUES ($1, $2, 'manual_adjustment', $3, $4, 'admin')`,
+    [userId, clubId, Math.round(points * 100) / 100, note]
+  );
 
-  return NextResponse.json({ ok: true, balance: getUserBalance(userId) });
+  return NextResponse.json({ ok: true, balance: await getUserBalance(userId) });
 }

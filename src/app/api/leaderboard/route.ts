@@ -12,10 +12,11 @@ export async function GET(request: Request) {
   const clubIdParam = searchParams.get("clubId");
   const clubId = clubIdParam ? Number(clubIdParam) : undefined;
 
-  const rows = getLeaderboard(
+  const rawRows = await getLeaderboard(
     clubId && Number.isInteger(clubId) && clubId > 0 ? clubId : undefined
-  ).map((r) =>
-    // Privacy: other fans only see "Имя Ф." and no card number
+  );
+
+  const rows = rawRows.map((r) =>
     r.userId === member.id
       ? r
       : { ...r, fullName: maskName(r.fullName), cardCode: null }

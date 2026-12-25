@@ -14,6 +14,7 @@ export async function PUT(request: Request) {
     "points_attendance",
     "points_outcome",
     "points_exact_score",
+    "points_birthday",
     "vip_price_kzt",
     "streak_3_multiplier",
     "streak_5_multiplier",
@@ -34,6 +35,6 @@ export async function PUT(request: Request) {
     patch.streak_enabled = body.streak_enabled;
   }
 
-  const updated = updateScoringSettings(patch);
+  const updated = await updateScoringSettings(patch);
   return NextResponse.json({ ok: true, settings: updated });
 }
