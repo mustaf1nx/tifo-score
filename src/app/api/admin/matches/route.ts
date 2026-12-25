@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { queryOne } from "@/lib/db";
+import { DEFAULT_VIEWING_LOCATION, queryOne } from "@/lib/db";
 import { isAdminAuthenticated } from "@/lib/auth";
 
 export async function POST(request: Request) {
@@ -12,7 +12,7 @@ export async function POST(request: Request) {
   const homeTeam = String(body.homeTeam ?? "").trim();
   const awayTeam = String(body.awayTeam ?? "").trim();
   const tournament = String(body.tournament ?? "Матч клуба").trim();
-  const location = String(body.location ?? "Просмотр в баре (Алматы)").trim();
+  const location = String(body.location ?? "").trim().slice(0, 140) || DEFAULT_VIEWING_LOCATION;
   const kickoffAt = String(body.kickoffAt ?? "").trim();
   const isClubViewing = body.isClubViewing !== false;
 

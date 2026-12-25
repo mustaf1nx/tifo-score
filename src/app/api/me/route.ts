@@ -133,6 +133,7 @@ export async function GET() {
       id: number;
       candidates: string[];
       isOpen: boolean;
+      votingStarted: boolean;
       pointsReward: number;
       myVote: number | null;
       counts: number[] | null;
@@ -146,13 +147,15 @@ export async function GET() {
       for (const v of pVotes) {
         if (v.player_index >= 0 && v.player_index < counts.length) counts[v.player_index]++;
       }
+      const votingStarted = m.status === "finished";
       motmPoll = {
         id: poll.id,
         candidates: poll.candidates_json,
-        isOpen: poll.is_open,
+        isOpen: poll.is_open && votingStarted,
+        votingStarted,
         pointsReward: poll.points_reward,
         myVote: myVoteRow ? myVoteRow.player_index : null,
-        counts: myVoteRow || !poll.is_open ? counts : null,
+        counts: votingStarted && (myVoteRow || !poll.is_open) ? counts : null,
         totalVotes: pVotes.length,
       };
     }
