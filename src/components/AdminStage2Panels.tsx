@@ -10,6 +10,33 @@ export interface AdminGift {
   points_required: number;
   image_emoji: string;
   requires_vip: boolean;
+  stock_qty?: number | null;
+}
+
+export interface AdminClub {
+  id: number;
+  slug: string;
+  name: string;
+  subtitle?: string;
+  description?: string;
+  badge_text: string;
+  accent_color: string;
+  member_count?: number;
+}
+
+export interface AdminVipPayment {
+  id: number;
+  userId: number;
+  fullName: string;
+  phoneDisplay: string;
+  cardCode: string | null;
+  amountKzt: number;
+  months: number;
+  method: string;
+  status: string;
+  referenceNote: string;
+  createdAt: string;
+  reviewedAt: string | null;
 }
 
 export interface AdminRedemption {
@@ -81,6 +108,7 @@ export function AdminRewardsPanel({
     description: "",
     pointsRequired: "50",
     emoji: "🎁",
+    stockQty: "",
     requiresVip: true,
   });
   const [newPartner, setNewPartner] = useState({
@@ -110,6 +138,7 @@ export function AdminRewardsPanel({
       body: JSON.stringify({
         ...newGift,
         pointsRequired: Number(newGift.pointsRequired),
+        stockQty: newGift.stockQty === "" ? null : Number(newGift.stockQty),
       }),
     });
     if (res.ok) {
@@ -118,6 +147,7 @@ export function AdminRewardsPanel({
         description: "",
         pointsRequired: "50",
         emoji: "🎁",
+        stockQty: "",
         requiresVip: true,
       });
       await onReload();
@@ -232,6 +262,11 @@ export function AdminRewardsPanel({
                 <div className="text-xs font-bold text-white">
                   {g.image_emoji} {g.title} ·{" "}
                   <span className="text-amber-300">{g.points_required} б.</span>
+                  {g.stock_qty !== null && g.stock_qty !== undefined && (
+                    <span className="ml-1.5 rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-zinc-300">
+                      Остаток: {g.stock_qty}
+                    </span>
+                  )}
                   {g.requires_vip && (
                     <span className="ml-1.5 rounded bg-amber-400/15 px-1.5 py-0.5 text-[10px] text-amber-300">
                       VIP
@@ -253,7 +288,7 @@ export function AdminRewardsPanel({
 
         <form onSubmit={handleAddGift} className="rounded-2xl bg-[#0b0d12] p-3.5 space-y-2.5">
           <div className="text-xs font-bold text-zinc-300">+ Добавить ступень подарка</div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
             <input
               required
               placeholder="Название подарка"
@@ -270,6 +305,14 @@ export function AdminRewardsPanel({
               onChange={(e) =>
                 setNewGift({ ...newGift, pointsRequired: e.target.value })
               }
+              className="rounded-xl border border-white/10 bg-[#13161d] px-3 py-2 text-xs text-white"
+            />
+            <input
+              type="number"
+              min={0}
+              placeholder="Остаток (пусто = ∞)"
+              value={newGift.stockQty}
+              onChange={(e) => setNewGift({ ...newGift, stockQty: e.target.value })}
               className="rounded-xl border border-white/10 bg-[#13161d] px-3 py-2 text-xs text-white"
             />
             <input
@@ -706,6 +749,236 @@ export function AdminBirthdaysCard({
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+export function AdminVipPaymentsCard({
+  payments,
+  totalRevenueKzt,
+  onReload,
+  onNotify,
+}: {
+  payments: AdminVipPayment[];
+  totalRevenueKzt: number;
+  onReload: () => Promise<void>;
+  onNotify: (type: "ok" | "err", text: string) => void;
+}) {
+  async function handleReview(id: number, status: "approved" | "rejected") {
+    const res = await fetch(`/api/admin/vip-payments/${id}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    });
+    if (res.ok) {
+      onNotify(
+        "ok",
+        status === "approved"
+          ? "Оплата подтверждена, VIP активирован!"
+          : "Заявка об оплате отклонена"
+      );
+      await onReload();
+    } else {
+      const j = await res.json().catch(() => ({}));
+      onNotify("err", j.error || "Ошибка обработки оплаты");
+    }
+  }
+
+  return (
+    <div className="rounded-3xl border border-emerald-500/25 bg-[#13161d] p-5 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="flex items-center gap-2 text-base font-extrabold text-white">
+            <Crown className="h-4 w-4 text-emerald-400" />
+            Оплаты VIP и выручка
+          </h2>
+          <p className="text-xs text-zinc-400">
+            Подтверждённая выручка:{" "}
+            <b className="text-emerald-300">
+              {totalRevenueKzt.toLocaleString("ru-RU")} ₸
+            </b>
+          </p>
+        </div>
+      </div>
+
+      {payments.length === 0 ? (
+        <div className="py-5 text-center text-xs text-zinc-500">
+          Пока нет отправленных оплат VIP.
+        </div>
+      ) : (
+        <div className="divide-y divide-white/8">
+          {payments.map((p) => (
+            <div
+              key={p.id}
+              className="flex flex-wrap items-center justify-between gap-3 py-3"
+            >
+              <div>
+                <div className="text-xs font-bold text-white">
+                  {p.fullName} {p.cardCode ? `(${p.cardCode})` : ""} ·{" "}
+                  <span className="text-amber-300">
+                    {p.amountKzt.toLocaleString("ru-RU")} ₸
+                  </span>{" "}
+                  ({p.months} мес.)
+                </div>
+                <div className="text-[11px] text-zinc-400">
+                  {p.phoneDisplay} · {p.method.toUpperCase()}
+                  {p.referenceNote ? ` · «${p.referenceNote}»` : ""}
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                {p.status === "pending" ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleReview(p.id, "approved")}
+                      className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-500"
+                    >
+                      Подтвердить (+{p.months * 30}д)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleReview(p.id, "rejected")}
+                      className="rounded-xl border border-red-500/30 bg-red-500/10 px-2.5 py-1.5 text-xs font-bold text-red-300"
+                    >
+                      Отклонить
+                    </button>
+                  </>
+                ) : p.status === "approved" ? (
+                  <span className="rounded-lg bg-emerald-500/15 px-2.5 py-1 text-[11px] font-bold text-emerald-300">
+                    Оплачено ✓
+                  </span>
+                ) : (
+                  <span className="rounded-lg bg-red-500/10 px-2.5 py-1 text-[11px] font-bold text-red-300">
+                    Отклонено
+                  </span>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function AdminClubsCard({
+  clubs,
+  onReload,
+  onNotify,
+}: {
+  clubs: AdminClub[];
+  onReload: () => Promise<void>;
+  onNotify: (type: "ok" | "err", text: string) => void;
+}) {
+  const [form, setForm] = useState({
+    name: "",
+    subtitle: "",
+    badgeText: "",
+    accentColor: "#DA291C",
+  });
+
+  async function handleAddClub(e: React.FormEvent) {
+    e.preventDefault();
+    const res = await fetch("/api/admin/clubs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(form),
+    });
+    if (res.ok) {
+      setForm({ name: "", subtitle: "", badgeText: "", accentColor: "#DA291C" });
+      onNotify("ok", "Новое сообщество добавлено!");
+      await onReload();
+    } else {
+      const j = await res.json().catch(() => ({}));
+      onNotify("err", j.error || "Не удалось добавить сообщество");
+    }
+  }
+
+  async function handleDeleteClub(id: number, name: string) {
+    if (!window.confirm(`Удалить сообщество «${name}» вместе с его матчами?`)) return;
+    await fetch(`/api/admin/clubs/${id}`, { method: "DELETE" });
+    onNotify("ok", `Сообщество «${name}» удалено`);
+    await onReload();
+  }
+
+  return (
+    <div className="rounded-3xl border border-white/10 bg-[#13161d] p-4 space-y-4">
+      <h3 className="text-sm font-extrabold text-white">
+        Спортивные сообщества ({clubs.length})
+      </h3>
+      <div className="divide-y divide-white/8">
+        {clubs.map((c) => (
+          <div key={c.id} className="flex items-center justify-between gap-3 py-2.5">
+            <div className="flex items-center gap-2.5">
+              <div
+                className="flex h-9 w-9 items-center justify-center rounded-xl text-[11px] font-black text-white"
+                style={{ backgroundColor: c.accent_color }}
+              >
+                {c.badge_text}
+              </div>
+              <div>
+                <div className="text-xs font-bold text-white">{c.name}</div>
+                <div className="text-[11px] text-zinc-400">
+                  Участников: {c.member_count ?? 0}
+                  {c.subtitle ? ` · ${c.subtitle}` : ""}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleDeleteClub(c.id, c.name)}
+              className="rounded-lg border border-red-500/30 bg-red-500/10 p-1.5 text-red-400"
+              title="Удалить сообщество"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        ))}
+      </div>
+
+      <form onSubmit={handleAddClub} className="rounded-2xl bg-[#0b0d12] p-3.5 space-y-2.5">
+        <div className="text-xs font-bold text-zinc-300">+ Добавить сообщество клуба</div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <input
+            required
+            placeholder="Название (напр. Barca Almaty)"
+            value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
+            className="rounded-xl border border-white/10 bg-[#13161d] px-3 py-2 text-xs text-white"
+          />
+          <input
+            placeholder="Аббревиатура (FCB)"
+            maxLength={5}
+            value={form.badgeText}
+            onChange={(e) => setForm({ ...form, badgeText: e.target.value })}
+            className="rounded-xl border border-white/10 bg-[#13161d] px-3 py-2 text-xs text-white"
+          />
+          <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#13161d] px-3 py-1.5">
+            <span className="text-[11px] text-zinc-400">Цвет:</span>
+            <input
+              type="color"
+              value={form.accentColor}
+              onChange={(e) => setForm({ ...form, accentColor: e.target.value })}
+              className="h-6 w-10 cursor-pointer bg-transparent"
+            />
+          </div>
+        </div>
+        <div className="flex gap-2">
+          <input
+            placeholder="Краткое описание сообщества"
+            value={form.subtitle}
+            onChange={(e) => setForm({ ...form, subtitle: e.target.value })}
+            className="flex-1 rounded-xl border border-white/10 bg-[#13161d] px-3 py-2 text-xs text-white"
+          />
+          <button
+            type="submit"
+            className="inline-flex items-center gap-1 rounded-xl bg-[#da291c] px-4 py-2 text-xs font-bold text-white"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Добавить
+          </button>
+        </div>
+      </form>
     </div>
   );
 }

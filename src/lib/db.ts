@@ -239,6 +239,27 @@ async function initSchemaAndSeed(pool: Pool): Promise<void> {
         claimed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         UNIQUE(user_id, year)
       );
+
+      -- Production: VIP Payments & Revenue Ledger
+      CREATE TABLE IF NOT EXISTS vip_payments (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        amount_kzt INTEGER NOT NULL CHECK (amount_kzt >= 0),
+        months INTEGER NOT NULL DEFAULT 1 CHECK (months >= 1 AND months <= 24),
+        method TEXT NOT NULL DEFAULT 'kaspi' CHECK (method IN ('kaspi', 'cash', 'card', 'gift')),
+        status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+        reference_note TEXT NOT NULL DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        reviewed_at TIMESTAMPTZ,
+        reviewed_by TEXT
+      );
+
+      ALTER TABLE gifts ADD COLUMN IF NOT EXISTS stock_qty INTEGER;
+
+      CREATE INDEX IF NOT EXISTS idx_predictions_match ON predictions(match_id);
+      CREATE INDEX IF NOT EXISTS idx_checkins_match ON checkins(match_id, cancelled_at);
+      CREATE INDEX IF NOT EXISTS idx_gift_redemptions_user ON gift_redemptions(user_id, status);
+      CREATE INDEX IF NOT EXISTS idx_vip_payments_status ON vip_payments(status, created_at DESC);
     `);
 
     // Seed default configurable settings
@@ -251,6 +272,9 @@ async function initSchemaAndSeed(pool: Pool): Promise<void> {
       ["streak_enabled", "0"],
       ["streak_3_multiplier", "1.5"],
       ["streak_5_multiplier", "2"],
+      ["kaspi_pay_url", ""],
+      ["kaspi_phone", ""],
+      ["support_telegram", ""],
     ];
     for (const [k, v] of defaultSettings) {
       await client.query(

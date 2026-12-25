@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { query } from "@/lib/db";
+import { query, queryOne } from "@/lib/db";
 import { computeEffectiveVipStatus, getCurrentMember } from "@/lib/auth";
 import { getScoringSettings } from "@/lib/scoring";
 
@@ -50,6 +50,45 @@ export async function POST(request: Request) {
       [String(days), member.id]
     );
     return NextResponse.json({ ok: true, vipStatus: "active", resumedDays: days });
+  }
+
+  if (action === "submit_payment") {
+    const months = Math.max(1, Math.min(12, Number(body.months) || 1));
+    const method = body.method === "cash" ? "cash" : "kaspi";
+    const referenceNote = String(body.referenceNote ?? "").trim().slice(0, 200);
+    const amountKzt = settings.vip_price_kzt * months;
+
+    const existingPending = await queryOne<{ id: number }>(
+      `SELECT id FROM vip_payments WHERE user_id = $1 AND status = 'pending'`,
+      [member.id]
+    );
+    if (existingPending) {
+      return NextResponse.json(
+        { error: "У вас уже есть заявка об оплате на проверке у администратора" },
+        { status: 409 }
+      );
+    }
+
+    const created = await queryOne<{ id: number }>(
+      `INSERT INTO vip_payments (user_id, amount_kzt, months, method, status, reference_note)
+       VALUES ($1, $2, $3, $4, 'pending', $5)
+       RETURNING id`,
+      [member.id, amountKzt, months, method, referenceNote]
+    );
+
+    await query(
+      `INSERT INTO vip_intents (user_id, price_kzt, comment)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (user_id) DO NOTHING`,
+      [member.id, settings.vip_price_kzt, referenceNote || "Отправлена оплата VIP"]
+    );
+
+    return NextResponse.json({
+      ok: true,
+      paymentId: created!.id,
+      amountKzt,
+      status: "pending",
+    });
   }
 
   // Default: record VIP demand intent ("Хочу в VIP")

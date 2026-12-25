@@ -31,12 +31,16 @@ import { QrScannerWidget } from "@/components/QrScannerWidget";
 import {
   AdminBirthday,
   AdminBirthdaysCard,
+  AdminClub,
+  AdminClubsCard,
   AdminGift,
   AdminPartner,
   AdminQuiz,
   AdminQuizzesPanel,
   AdminRedemption,
   AdminRewardsPanel,
+  AdminVipPayment,
+  AdminVipPaymentsCard,
 } from "@/components/AdminStage2Panels";
 
 interface AdminOverview {
@@ -49,8 +53,10 @@ interface AdminOverview {
     vipIntentCount: number;
     activeVipCount: number;
     pendingGiftsCount: number;
+    pendingPaymentsCount: number;
+    totalRevenueKzt: number;
   };
-  clubs: Array<{ id: number; slug: string; name: string; badge_text: string }>;
+  clubs: AdminClub[];
   matches: Array<{
     id: number;
     club_id: number;
@@ -131,6 +137,7 @@ interface AdminOverview {
   partnerBonuses: AdminPartner[];
   quizzes: AdminQuiz[];
   upcomingBirthdays: AdminBirthday[];
+  vipPayments: AdminVipPayment[];
   settings: {
     points_attendance: number;
     points_outcome: number;
@@ -140,6 +147,9 @@ interface AdminOverview {
     streak_enabled: boolean;
     streak_3_multiplier: number;
     streak_5_multiplier: number;
+    kaspi_pay_url: string;
+    kaspi_phone: string;
+    support_telegram: string;
   };
 }
 
@@ -148,6 +158,9 @@ interface ScanBanner {
   title: string;
   subtitle: string;
   checkinId?: number;
+  vipStatus?: string;
+  isBirthdayWindow?: boolean;
+  pendingGifts?: Array<{ redemptionId: number; title: string; emoji: string }>;
 }
 
 let sharedAudioCtx: AudioContext | null = null;
@@ -243,8 +256,25 @@ export default function AdminPage() {
     streak_enabled: false,
     streak_3_multiplier: "1.5",
     streak_5_multiplier: "2",
+    kaspi_pay_url: "",
+    kaspi_phone: "",
+    support_telegram: "",
   });
   const [settingsSaved, setSettingsSaved] = useState(false);
+  const [toast, setToast] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [adjustModal, setAdjustModal] = useState<{
+    userId: number;
+    fullName: string;
+    points: string;
+    note: string;
+  } | null>(null);
+
+  const notify = useCallback((type: "ok" | "err", text: string) => {
+    setToast({ type, text });
+    setTimeout(() => {
+      setToast((cur) => (cur?.text === text ? null : cur));
+    }, 3500);
+  }, []);
 
   const loadOverview = useCallback(async () => {
     try {
@@ -282,6 +312,9 @@ export default function AdminPage() {
           streak_enabled: json.settings.streak_enabled,
           streak_3_multiplier: String(json.settings.streak_3_multiplier),
           streak_5_multiplier: String(json.settings.streak_5_multiplier),
+          kaspi_pay_url: json.settings.kaspi_pay_url ?? "",
+          kaspi_phone: json.settings.kaspi_phone ?? "",
+          support_telegram: json.settings.support_telegram ?? "",
         });
       }
     } finally {
@@ -350,6 +383,9 @@ export default function AdminPage() {
             json.multiplier > 1 ? ` · Серия ×${json.multiplier}` : ""
           }`,
           checkinId: json.checkinId,
+          vipStatus: json.member.vipStatus,
+          isBirthdayWindow: json.member.isBirthdayWindow,
+          pendingGifts: json.member.pendingGifts ?? [],
         });
       } else if (json.status === "already_checked_in") {
         playBeep("dup");
@@ -359,6 +395,9 @@ export default function AdminPage() {
           title: `Уже отмечен · ${json.member.fullName}`,
           subtitle: `Отметка была в ${formatTs(json.scannedAt)}. Повторные баллы не начислены.`,
           checkinId: json.checkinId,
+          vipStatus: json.member.vipStatus,
+          isBirthdayWindow: json.member.isBirthdayWindow,
+          pendingGifts: json.member.pendingGifts ?? [],
         });
       }
 
@@ -403,29 +442,55 @@ export default function AdminPage() {
     await loadOverview();
   }
 
-  async function handleAdjustPoints(userId: number, fullName: string) {
-    const raw = window.prompt(
-      `Сколько баллов начислить «${fullName}»? (отрицательное число — штраф)`,
-      "5"
-    );
-    if (raw === null) return;
-    const points = Number(raw.replace(",", "."));
+  async function handleSubmitAdjustModal(e: React.FormEvent) {
+    e.preventDefault();
+    if (!adjustModal) return;
+    const points = Number(adjustModal.points.replace(",", "."));
     if (!Number.isFinite(points) || points === 0) {
-      window.alert("Введите число, например 5 или -3");
+      notify("err", "Введите число баллов (например, 5 или -3)");
       return;
     }
-    const note = window.prompt("Причина (будет видна участнику в истории):", "Бонус за квиз");
-    if (!note) return;
-    const res = await fetch(`/api/admin/users/${userId}/adjust`, {
+    const res = await fetch(`/api/admin/users/${adjustModal.userId}/adjust`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ points, note }),
+      body: JSON.stringify({ points, note: adjustModal.note.trim() }),
     });
     const json = await res.json();
     if (!res.ok) {
-      window.alert(json.error || "Ошибка");
+      notify("err", json.error || "Ошибка начисления");
       return;
     }
+    notify("ok", `Баланс «${adjustModal.fullName}» обновлён (${points > 0 ? "+" : ""}${points} б.)`);
+    setAdjustModal(null);
+    await loadOverview();
+  }
+
+  async function handleIssueGiftFromScanner(redemptionId: number) {
+    const res = await fetch(`/api/admin/gifts/redemptions/${redemptionId}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "issued", note: "Выдан на входе (сканер)" }),
+    });
+    if (res.ok) {
+      notify("ok", "Подарок отмечен как выданный ✓");
+      setScanBanner((prev) =>
+        prev
+          ? {
+              ...prev,
+              pendingGifts: (prev.pendingGifts ?? []).filter(
+                (g) => g.redemptionId !== redemptionId
+              ),
+            }
+          : null
+      );
+      await loadOverview();
+    }
+  }
+
+  async function handleDeleteMatch(matchId: number, label: string) {
+    if (!window.confirm(`Удалить матч «${label}» вместе с прогнозами и отметками?`)) return;
+    await fetch(`/api/admin/matches/${matchId}`, { method: "DELETE" });
+    notify("ok", `Матч «${label}» удалён`);
     await loadOverview();
   }
 
@@ -438,6 +503,7 @@ export default function AdminPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action, days: 30 }),
     });
+    notify("ok", "Статус VIP обновлён");
     await loadOverview();
   }
 
@@ -455,7 +521,7 @@ export default function AdminPage() {
       body: JSON.stringify({}),
     });
     const json = await res.json();
-    window.alert(`Удалено тестовых участников: ${json.deletedCount ?? 0}`);
+    notify("ok", `Удалено тестовых участников: ${json.deletedCount ?? 0}`);
     await loadOverview();
   }
 
@@ -532,10 +598,14 @@ export default function AdminPage() {
         streak_enabled: settingsForm.streak_enabled,
         streak_3_multiplier: Number(settingsForm.streak_3_multiplier),
         streak_5_multiplier: Number(settingsForm.streak_5_multiplier),
+        kaspi_pay_url: settingsForm.kaspi_pay_url,
+        kaspi_phone: settingsForm.kaspi_phone,
+        support_telegram: settingsForm.support_telegram,
       }),
     });
     if (res.ok) {
       setSettingsSaved(true);
+      notify("ok", "Настройки платформы сохранены!");
       await loadOverview();
     }
   }
@@ -677,6 +747,97 @@ export default function AdminPage() {
         </div>
       </header>
 
+      {/* Toast Notification */}
+      {toast && (
+        <div
+          className={`fixed top-16 right-4 z-50 max-w-xs rounded-2xl border px-4 py-3 text-xs font-bold shadow-2xl backdrop-blur-md ${
+            toast.type === "ok"
+              ? "border-emerald-500/40 bg-emerald-950/90 text-emerald-100"
+              : "border-red-500/40 bg-red-950/90 text-red-100"
+          }`}
+        >
+          {toast.text}
+        </div>
+      )}
+
+      {/* Points Adjustment Modal */}
+      {adjustModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4 backdrop-blur-sm">
+          <form
+            onSubmit={handleSubmitAdjustModal}
+            className="w-full max-w-sm rounded-3xl border border-white/15 bg-[#13161d] p-5 space-y-4 shadow-2xl"
+          >
+            <div>
+              <h3 className="text-base font-extrabold text-white">
+                Корректировка баллов
+              </h3>
+              <p className="text-xs text-zinc-400 mt-0.5">
+                Участник: <b className="text-white">{adjustModal.fullName}</b>
+              </p>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { pts: "5", label: "+5 Квиз" },
+                { pts: "10", label: "+10 Бонус" },
+                { pts: "-10", label: "−10 Ошибка" },
+              ].map((p) => (
+                <button
+                  key={p.label}
+                  type="button"
+                  onClick={() =>
+                    setAdjustModal({ ...adjustModal, points: p.pts, note: p.label })
+                  }
+                  className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-bold text-zinc-200 hover:bg-white/10"
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="space-y-2.5">
+              <input
+                type="number"
+                step="0.5"
+                required
+                value={adjustModal.points}
+                onChange={(e) =>
+                  setAdjustModal({ ...adjustModal, points: e.target.value })
+                }
+                placeholder="Баллы (например, 5 или -10)"
+                className="w-full rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-sm font-bold text-white"
+              />
+              <input
+                type="text"
+                required
+                value={adjustModal.note}
+                onChange={(e) =>
+                  setAdjustModal({ ...adjustModal, note: e.target.value })
+                }
+                placeholder="Причина (видна в истории участника)"
+                className="w-full rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-xs text-white"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setAdjustModal(null)}
+                className="rounded-xl border border-white/10 px-4 py-2 text-xs font-bold text-zinc-300"
+              >
+                Отмена
+              </button>
+              <button
+                type="submit"
+                className="rounded-xl bg-[#da291c] px-4 py-2 text-xs font-bold text-white"
+              >
+                Применить
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       <main className="mx-auto max-w-3xl px-4 pt-4 space-y-5">
         {/* Top KPI Strip */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -730,7 +891,14 @@ export default function AdminPage() {
             },
             { id: "quizzes", label: "Квизы", icon: HelpCircle },
             { id: "ledger", label: "Журнал", icon: History },
-            { id: "settings", label: "VIP и правила", icon: Settings },
+            {
+              id: "settings",
+              label:
+                data.stats.pendingPaymentsCount > 0
+                  ? `VIP и правила (${data.stats.pendingPaymentsCount})`
+                  : "VIP и правила",
+              icon: Settings,
+            },
           ].map((item) => {
             const Icon = item.icon;
             const active = tab === item.id;
@@ -800,6 +968,39 @@ export default function AdminPage() {
                     <div className="mt-0.5 text-xs opacity-90">
                       {scanBanner.subtitle}
                     </div>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {scanBanner.vipStatus === "active" && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-amber-400 px-2 py-0.5 text-[10px] font-black text-black">
+                          👑 VIP АКТИВЕН
+                        </span>
+                      )}
+                      {scanBanner.isBirthdayWindow && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-pink-500 px-2 py-0.5 text-[10px] font-black text-white">
+                          🎂 ИМЕНИННИК!
+                        </span>
+                      )}
+                    </div>
+                    {scanBanner.pendingGifts && scanBanner.pendingGifts.length > 0 && (
+                      <div className="mt-2.5 space-y-1.5 rounded-xl bg-black/30 p-2.5">
+                        {scanBanner.pendingGifts.map((g) => (
+                          <div
+                            key={g.redemptionId}
+                            className="flex items-center justify-between gap-2 text-xs"
+                          >
+                            <span className="font-bold text-amber-200">
+                              {g.emoji} Ждёт подарок: {g.title}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleIssueGiftFromScanner(g.redemptionId)}
+                              className="shrink-0 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-500"
+                            >
+                              Выдать ✓
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
                 {scanBanner.checkinId && (
@@ -991,29 +1192,41 @@ export default function AdminPage() {
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleTogglePredictionsLock(m.id, m.prediction_open)
-                      }
-                      className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold border transition ${
-                        m.prediction_open
-                          ? "border-amber-400/30 bg-amber-400/10 text-amber-300"
-                          : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-                      }`}
-                    >
-                      {m.prediction_open ? (
-                        <>
-                          <Lock className="h-3.5 w-3.5" />
-                          Закрыть прогнозы
-                        </>
-                      ) : (
-                        <>
-                          <Unlock className="h-3.5 w-3.5" />
-                          Открыть прогнозы
-                        </>
-                      )}
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleTogglePredictionsLock(m.id, m.prediction_open)
+                        }
+                        className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold border transition ${
+                          m.prediction_open
+                            ? "border-amber-400/30 bg-amber-400/10 text-amber-300"
+                            : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                        }`}
+                      >
+                        {m.prediction_open ? (
+                          <>
+                            <Lock className="h-3.5 w-3.5" />
+                            Закрыть прогнозы
+                          </>
+                        ) : (
+                          <>
+                            <Unlock className="h-3.5 w-3.5" />
+                            Открыть прогнозы
+                          </>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleDeleteMatch(m.id, `${m.home_team} — ${m.away_team}`)
+                        }
+                        className="rounded-xl border border-red-500/30 bg-red-500/10 p-2 text-red-400 hover:bg-red-500/20"
+                        title="Удалить матч"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
                   </div>
 
                   {/* Final Score Input */}
@@ -1066,6 +1279,12 @@ export default function AdminPage() {
                 </div>
               );
             })}
+
+            <AdminClubsCard
+              clubs={data.clubs}
+              onReload={loadOverview}
+              onNotify={notify}
+            />
           </div>
         )}
 
@@ -1211,12 +1430,10 @@ export default function AdminPage() {
                             navigator.clipboard
                               .writeText(fullUrl)
                               .then(() =>
-                                window.alert(
-                                  `Личная ссылка для ${u.fullName} скопирована!`
-                                )
+                                notify("ok", `Личная ссылка для ${u.fullName} скопирована`)
                               )
                               .catch(() =>
-                                window.prompt("Личная ссылка:", fullUrl)
+                                notify("err", "Не удалось скопировать ссылку")
                               );
                           }}
                           className="rounded-xl border border-white/10 bg-white/5 p-2 text-zinc-300 hover:text-white"
@@ -1227,7 +1444,14 @@ export default function AdminPage() {
 
                         <button
                           type="button"
-                          onClick={() => handleAdjustPoints(u.id, u.fullName)}
+                          onClick={() =>
+                            setAdjustModal({
+                              userId: u.id,
+                              fullName: u.fullName,
+                              points: "5",
+                              note: "Бонус",
+                            })
+                          }
                           className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-2.5 py-2 text-xs font-black text-amber-300 hover:bg-amber-400/20"
                           title="Начислить бонус или штраф"
                         >
@@ -1454,6 +1678,42 @@ export default function AdminPage() {
                     className="w-full rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-sm font-bold text-white"
                   />
                 </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-zinc-300">
+                    Ссылка Kaspi Pay (для оплаты VIP)
+                  </label>
+                  <input
+                    type="url"
+                    placeholder="https://pay.kaspi.kz/pay/..."
+                    value={settingsForm.kaspi_pay_url}
+                    onChange={(e) =>
+                      setSettingsForm({
+                        ...settingsForm,
+                        kaspi_pay_url: e.target.value,
+                      })
+                    }
+                    className="w-full rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-xs text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-zinc-300">
+                    Номер Kaspi для перевода
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="+7 707 123 45 67"
+                    value={settingsForm.kaspi_phone}
+                    onChange={(e) =>
+                      setSettingsForm({
+                        ...settingsForm,
+                        kaspi_phone: e.target.value,
+                      })
+                    }
+                    className="w-full rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-xs text-white"
+                  />
+                </div>
               </div>
 
               {/* Streak multiplier (ready for Test #2) */}
@@ -1534,6 +1794,14 @@ export default function AdminPage() {
                 Сохранить настройки
               </button>
             </form>
+
+            {/* VIP Payments & Revenue */}
+            <AdminVipPaymentsCard
+              payments={data.vipPayments}
+              totalRevenueKzt={data.stats.totalRevenueKzt}
+              onReload={loadOverview}
+              onNotify={notify}
+            />
 
             {/* Upcoming Birthdays */}
             <AdminBirthdaysCard birthdays={data.upcomingBirthdays} />

@@ -8,7 +8,7 @@ export async function GET() {
     return NextResponse.json({ error: "Требуется регистрация" }, { status: 401 });
   }
 
-  const [quizzes, questions, submissions] = await Promise.all([
+  const [quizzes, questions, mySubmissions, allSubmissions] = await Promise.all([
     queryAll<{
       id: number;
       club_id: number | null;
@@ -44,9 +44,12 @@ export async function GET() {
        WHERE user_id = $1`,
       [member.id]
     ),
+    queryAll<{ quiz_id: number; answers_json: number[] }>(
+      `SELECT quiz_id, answers_json FROM quiz_submissions`
+    ),
   ]);
 
-  const subMap = new Map(submissions.map((s) => [s.quiz_id, s]));
+  const subMap = new Map(mySubmissions.map((s) => [s.quiz_id, s]));
   const qMap = new Map<number, typeof questions>();
   for (const q of questions) {
     const arr = qMap.get(q.quiz_id) ?? [];
@@ -54,10 +57,20 @@ export async function GET() {
     qMap.set(q.quiz_id, arr);
   }
 
+  const allSubsByQuiz = new Map<number, number[][]>();
+  for (const s of allSubmissions) {
+    const arr = allSubsByQuiz.get(s.quiz_id) ?? [];
+    if (Array.isArray(s.answers_json)) arr.push(s.answers_json);
+    allSubsByQuiz.set(s.quiz_id, arr);
+  }
+
   return NextResponse.json({
     quizzes: quizzes.map((qz) => {
       const sub = subMap.get(qz.id);
       const qList = qMap.get(qz.id) ?? [];
+      const quizSubs = allSubsByQuiz.get(qz.id) ?? [];
+      const totalVotes = quizSubs.length;
+
       return {
         id: qz.id,
         clubId: qz.club_id,
@@ -65,13 +78,26 @@ export async function GET() {
         description: qz.description,
         kind: qz.kind,
         pointsReward: qz.points_reward,
-        questions: qList.map((q) => ({
-          id: q.id,
-          questionText: q.question_text,
-          options: q.options_json,
-          // Reveal correct answer only after the user submits
-          correctOptionIndex: sub ? q.correct_option_index : null,
-        })),
+        totalParticipants: totalVotes,
+        questions: qList.map((q, qIdx) => {
+          let optionCounts: number[] | null = null;
+          if (sub) {
+            optionCounts = Array(q.options_json.length).fill(0);
+            for (const ansArr of quizSubs) {
+              const choice = ansArr[qIdx];
+              if (Number.isInteger(choice) && choice >= 0 && choice < optionCounts.length) {
+                optionCounts[choice]++;
+              }
+            }
+          }
+          return {
+            id: q.id,
+            questionText: q.question_text,
+            options: q.options_json,
+            correctOptionIndex: sub ? q.correct_option_index : null,
+            optionCounts,
+          };
+        }),
         submission: sub
           ? {
               answers: sub.answers_json,

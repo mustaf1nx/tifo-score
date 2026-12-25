@@ -68,6 +68,13 @@ export interface MeData {
     comment?: string;
     createdAt?: string;
   };
+  pendingVipPayment: {
+    id: number;
+    amountKzt: number;
+    months: number;
+    method: string;
+    createdAt: string;
+  } | null;
   settings: {
     points_attendance: number;
     points_outcome: number;
@@ -77,6 +84,9 @@ export interface MeData {
     streak_enabled: boolean;
     streak_3_multiplier: number;
     streak_5_multiplier: number;
+    kaspi_pay_url: string;
+    kaspi_phone: string;
+    support_telegram: string;
   };
 }
 

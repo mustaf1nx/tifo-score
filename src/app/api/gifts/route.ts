@@ -18,9 +18,10 @@ export async function GET() {
       points_required: number;
       image_emoji: string;
       requires_vip: boolean;
+      stock_qty: number | null;
       sort_order: number;
     }>(
-      `SELECT id, title, description, points_required, image_emoji, requires_vip, sort_order
+      `SELECT id, title, description, points_required, image_emoji, requires_vip, stock_qty, sort_order
        FROM gifts
        WHERE is_active = TRUE
        ORDER BY points_required ASC, sort_order ASC, id ASC`
@@ -48,7 +49,8 @@ export async function GET() {
     gifts: gifts.map((g) => {
       const red = redMap.get(g.id);
       const reachedPoints = balance >= g.points_required;
-      const canClaim = !red && reachedPoints && (!g.requires_vip || vipActive);
+      const outOfStock = g.stock_qty !== null && g.stock_qty <= 0;
+      const canClaim = !red && !outOfStock && reachedPoints && (!g.requires_vip || vipActive);
       return {
         id: g.id,
         title: g.title,
@@ -56,6 +58,8 @@ export async function GET() {
         pointsRequired: g.points_required,
         emoji: g.image_emoji,
         requiresVip: g.requires_vip,
+        stockQty: g.stock_qty,
+        outOfStock,
         reachedPoints,
         canClaim,
         redemption: red

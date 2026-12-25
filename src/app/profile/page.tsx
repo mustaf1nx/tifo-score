@@ -7,13 +7,16 @@ import {
   Check,
   Copy,
   Crown,
+  Download,
   Flame,
   History,
   Link2,
   LogOut,
+  Pencil,
   Share2,
   ShieldAlert,
 } from "lucide-react";
+import QRCode from "qrcode";
 import { useMe } from "@/lib/useMe";
 import { AppShell } from "@/components/AppShell";
 import { AuthGate } from "@/components/AuthGate";
@@ -47,6 +50,10 @@ export default function ProfilePage() {
   const [birthInput, setBirthInput] = useState("");
   const [birthSaved, setBirthSaved] = useState<string | null>(null);
   const [savingBirth, setSavingBirth] = useState(false);
+  const [editingName, setEditingName] = useState(false);
+  const [nameInput, setNameInput] = useState("");
+  const [savingName, setSavingName] = useState(false);
+  const [downloadingCard, setDownloadingCard] = useState(false);
 
   if (loading) {
     return (
@@ -165,6 +172,112 @@ export default function ProfilePage() {
     }
   }
 
+  async function handleSaveName(e: React.FormEvent) {
+    e.preventDefault();
+    if (!nameInput.trim()) return;
+    setSavingName(true);
+    try {
+      const res = await fetch("/api/me/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fullName: nameInput.trim() }),
+      });
+      if (res.ok) {
+        setEditingName(false);
+        await refresh();
+      }
+    } finally {
+      setSavingName(false);
+    }
+  }
+
+  async function handleDownloadPassPng() {
+    if (!data?.user.qrToken) return;
+    setDownloadingCard(true);
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = 760;
+      canvas.height = 1080;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+
+      // Background metallic gradient
+      const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+      if (vipActive) {
+        grad.addColorStop(0, "#b45309");
+        grad.addColorStop(0.45, "#452707");
+        grad.addColorStop(1, "#0f1117");
+      } else {
+        grad.addColorStop(0, "#da291c");
+        grad.addColorStop(0.45, "#72110a");
+        grad.addColorStop(1, "#0f1117");
+      }
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Header text
+      ctx.fillStyle = "rgba(255,255,255,0.8)";
+      ctx.font = "bold 24px -apple-system, Segoe UI, sans-serif";
+      ctx.fillText(vipActive ? "TIFO SCORE · VIP PASS" : "TIFO SCORE · КАРТА УЧАСТНИКА", 52, 78);
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "900 46px -apple-system, Segoe UI, sans-serif";
+      ctx.fillText(data.user.cardCode || "TS", 52, 136);
+
+      ctx.fillStyle = "#fcd34d";
+      ctx.font = "900 40px -apple-system, Segoe UI, sans-serif";
+      ctx.textAlign = "right";
+      ctx.fillText(`${data.balance} б.`, 708, 130);
+      ctx.textAlign = "left";
+
+      // White QR card
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.roundRect(70, 190, 620, 640, 36);
+      ctx.fill();
+
+      const qrUrl = await QRCode.toDataURL(data.user.qrToken, {
+        width: 520,
+        margin: 2,
+        errorCorrectionLevel: "M",
+        color: { dark: "#0a0b0e", light: "#ffffff" },
+      });
+      const img = new Image();
+      await new Promise<void>((res, rej) => {
+        img.onload = () => res();
+        img.onerror = rej;
+        img.src = qrUrl;
+      });
+      ctx.drawImage(img, 120, 225, 520, 520);
+
+      ctx.fillStyle = "#18181b";
+      ctx.font = "bold 28px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(data.user.cardCode || "", 380, 790);
+      ctx.textAlign = "left";
+
+      // Owner footer
+      ctx.fillStyle = "rgba(255,255,255,0.65)";
+      ctx.font = "600 22px -apple-system, Segoe UI, sans-serif";
+      ctx.fillText("УЧАСТНИК", 52, 905);
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "800 38px -apple-system, Segoe UI, sans-serif";
+      ctx.fillText(data.user.fullName.slice(0, 28), 52, 955);
+
+      ctx.fillStyle = "rgba(255,255,255,0.75)";
+      ctx.font = "600 24px -apple-system, Segoe UI, sans-serif";
+      ctx.fillText(data.user.phoneDisplay, 52, 1002);
+
+      const link = document.createElement("a");
+      link.download = `tifo-score-${data.user.cardCode || "card"}.png`;
+      link.href = canvas.toDataURL("image/png");
+      link.click();
+    } finally {
+      setDownloadingCard(false);
+    }
+  }
+
   const joinedClubs = data.clubs.filter((c) => c.joined);
 
   return (
@@ -222,9 +335,41 @@ export default function ProfilePage() {
                 <div className="text-[10px] uppercase tracking-wider text-white/60">
                   Участник
                 </div>
-                <div className="text-base font-extrabold text-white">
-                  {data.user.fullName}
-                </div>
+                {editingName ? (
+                  <form onSubmit={handleSaveName} className="mt-1 flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={nameInput}
+                      onChange={(e) => setNameInput(e.target.value)}
+                      maxLength={80}
+                      className="w-44 rounded-lg bg-black/45 px-2.5 py-1 text-xs font-bold text-white border border-white/25 focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={savingName}
+                      className="rounded-lg bg-white px-2 py-1 text-[11px] font-extrabold text-black"
+                    >
+                      OK
+                    </button>
+                  </form>
+                ) : (
+                  <div className="flex items-center gap-1.5">
+                    <div className="text-base font-extrabold text-white">
+                      {data.user.fullName}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNameInput(data.user.fullName);
+                        setEditingName(true);
+                      }}
+                      className="rounded-md bg-white/10 p-1 text-white/75 hover:text-white"
+                      title="Изменить ФИО"
+                    >
+                      <Pencil className="h-3 w-3" />
+                    </button>
+                  </div>
+                )}
                 <div className="text-xs text-white/75">
                   {data.user.phoneDisplay}
                 </div>
@@ -250,6 +395,21 @@ export default function ProfilePage() {
             )}
           </div>
         </div>
+
+        {/* Save Offline PNG Pass */}
+        <button
+          type="button"
+          disabled={downloadingCard}
+          onClick={handleDownloadPassPng}
+          className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/12 bg-[#161922] px-5 py-3 text-xs font-bold text-white transition active:scale-[0.98] hover:border-white/25 disabled:opacity-60"
+        >
+          <Download className="h-4 w-4 text-zinc-300" />
+          <span>
+            {downloadingCard
+              ? "Генерируем карту..."
+              : "Сохранить карту в галерею (PNG, работает без интернета)"}
+          </span>
+        </button>
 
         {/* VIP Button */}
         <Link

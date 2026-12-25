@@ -10,6 +10,9 @@ export interface ScoringSettings {
   streak_enabled: boolean;
   streak_3_multiplier: number;
   streak_5_multiplier: number;
+  kaspi_pay_url: string;
+  kaspi_phone: string;
+  support_telegram: string;
 }
 
 export async function getScoringSettings(): Promise<ScoringSettings> {
@@ -30,6 +33,9 @@ export async function getScoringSettings(): Promise<ScoringSettings> {
     streak_enabled: map.get("streak_enabled") === "1",
     streak_3_multiplier: num("streak_3_multiplier", 1.5),
     streak_5_multiplier: num("streak_5_multiplier", 2),
+    kaspi_pay_url: map.get("kaspi_pay_url") ?? "",
+    kaspi_phone: map.get("kaspi_phone") ?? "",
+    support_telegram: map.get("support_telegram") ?? "",
   };
 }
 
@@ -69,6 +75,15 @@ export async function updateScoringSettings(
     }
     if (patch.streak_5_multiplier !== undefined) {
       await upsert("streak_5_multiplier", String(patch.streak_5_multiplier));
+    }
+    if (patch.kaspi_pay_url !== undefined) {
+      await upsert("kaspi_pay_url", String(patch.kaspi_pay_url).trim().slice(0, 300));
+    }
+    if (patch.kaspi_phone !== undefined) {
+      await upsert("kaspi_phone", String(patch.kaspi_phone).trim().slice(0, 60));
+    }
+    if (patch.support_telegram !== undefined) {
+      await upsert("support_telegram", String(patch.support_telegram).trim().slice(0, 100));
     }
   });
 

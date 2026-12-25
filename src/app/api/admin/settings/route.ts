@@ -8,7 +8,7 @@ export async function PUT(request: Request) {
   }
 
   const body = await request.json().catch(() => ({}));
-  const patch: Record<string, number | boolean> = {};
+  const patch: Record<string, number | boolean | string> = {};
 
   for (const key of [
     "points_attendance",
@@ -33,6 +33,15 @@ export async function PUT(request: Request) {
 
   if (typeof body.streak_enabled === "boolean") {
     patch.streak_enabled = body.streak_enabled;
+  }
+  if (typeof body.kaspi_pay_url === "string") {
+    patch.kaspi_pay_url = body.kaspi_pay_url.trim();
+  }
+  if (typeof body.kaspi_phone === "string") {
+    patch.kaspi_phone = body.kaspi_phone.trim();
+  }
+  if (typeof body.support_telegram === "string") {
+    patch.support_telegram = body.support_telegram.trim();
   }
 
   const updated = await updateScoringSettings(patch);

@@ -30,9 +30,21 @@ export async function GET() {
     partnerBonuses,
     quizzesRaw,
     quizQuestions,
+    vipPaymentsRaw,
   ] = await Promise.all([
-    queryAll<{ id: number; slug: string; name: string; badge_text: string; accent_color: string }>(
-      `SELECT id, slug, name, badge_text, accent_color FROM clubs ORDER BY sort_order ASC`
+    queryAll<{
+      id: number;
+      slug: string;
+      name: string;
+      subtitle: string;
+      description: string;
+      badge_text: string;
+      accent_color: string;
+      member_count: number;
+    }>(
+      `SELECT c.id, c.slug, c.name, c.subtitle, c.description, c.badge_text, c.accent_color,
+         (SELECT COUNT(*)::int FROM club_memberships cm WHERE cm.club_id = c.id) AS member_count
+       FROM clubs c ORDER BY c.sort_order ASC, c.id ASC`
     ),
     queryAll<{
       id: number;
@@ -256,6 +268,26 @@ export async function GET() {
       correct_option_index: number | null;
       sort_order: number;
     }>(`SELECT * FROM quiz_questions ORDER BY sort_order ASC, id ASC`),
+    queryAll<{
+      id: number;
+      user_id: number;
+      amount_kzt: number;
+      months: number;
+      method: string;
+      status: string;
+      reference_note: string;
+      created_at: string | Date;
+      reviewed_at: string | Date | null;
+      full_name: string;
+      phone_normalized: string;
+      card_code: string | null;
+    }>(
+      `SELECT p.*, u.full_name, u.phone_normalized, u.card_code
+       FROM vip_payments p
+       JOIN users u ON u.id = p.user_id
+       ORDER BY CASE WHEN p.status = 'pending' THEN 0 ELSE 1 END, p.id DESC
+       LIMIT 100`
+    ),
   ]);
 
   const clubMap = new Map<number, Array<{ id: number; name: string; badge_text: string }>>();
@@ -338,6 +370,10 @@ export async function GET() {
     vipIntentCount: vipLeadsRaw.length,
     activeVipCount: users.filter((u) => u.vipStatus === "active").length,
     pendingGiftsCount: giftRedemptions.filter((r) => r.status === "requested").length,
+    pendingPaymentsCount: vipPaymentsRaw.filter((p) => p.status === "pending").length,
+    totalRevenueKzt: vipPaymentsRaw
+      .filter((p) => p.status === "approved")
+      .reduce((acc, p) => acc + Number(p.amount_kzt || 0), 0),
   };
 
   return NextResponse.json({
@@ -380,6 +416,20 @@ export async function GET() {
       questions: questionsMap.get(q.id) ?? [],
     })),
     upcomingBirthdays,
+    vipPayments: vipPaymentsRaw.map((p) => ({
+      id: p.id,
+      userId: p.user_id,
+      fullName: p.full_name,
+      phoneDisplay: formatPhoneDisplay(p.phone_normalized),
+      cardCode: p.card_code,
+      amountKzt: p.amount_kzt,
+      months: p.months,
+      method: p.method,
+      status: p.status,
+      referenceNote: p.reference_note,
+      createdAt: new Date(p.created_at).toISOString(),
+      reviewedAt: p.reviewed_at ? new Date(p.reviewed_at).toISOString() : null,
+    })),
     settings,
   });
 }

@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Calendar, CheckCircle2, Lock, MapPin, Minus, Plus, Sparkles } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Calendar, CheckCircle2, Clock, Lock, MapPin, Minus, Plus, Sparkles } from "lucide-react";
 
 export interface MatchItem {
   id: number;
@@ -25,6 +25,7 @@ export interface MatchItem {
     updatedAt: string | null;
   } | null;
   checkedInAt: string | null;
+  predictionPoints?: number;
 }
 
 interface MatchPredictionCardProps {
@@ -48,6 +49,18 @@ function formatKickoff(iso: string): string {
   }).format(date);
 }
 
+function formatCountdown(iso: string, nowMs: number): string | null {
+  const diff = new Date(iso).getTime() - nowMs;
+  if (!Number.isFinite(diff) || diff <= 0) return null;
+  const totalMin = Math.floor(diff / 60_000);
+  const days = Math.floor(totalMin / (60 * 24));
+  const hours = Math.floor((totalMin % (60 * 24)) / 60);
+  const mins = totalMin % 60;
+  if (days > 0) return `${days}д ${hours}ч`;
+  if (hours > 0) return `${hours}ч ${mins}м`;
+  return `${Math.max(1, mins)} мин`;
+}
+
 export function MatchPredictionCard({
   match,
   pointsAttendance,
@@ -63,6 +76,15 @@ export function MatchPredictionCard({
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(
     null
   );
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    if (!match.predictionOpen) return;
+    const t = setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, [match.predictionOpen]);
+
+  const countdown = match.predictionOpen ? formatCountdown(match.kickoffAt, nowMs) : null;
 
   async function handleSave() {
     setFeedback(null);
@@ -116,12 +138,17 @@ export function MatchPredictionCard({
           <span className="text-zinc-500">·</span>
           <span className="text-zinc-400">{match.tournament}</span>
         </div>
-        {match.checkedInAt && (
+        {match.checkedInAt ? (
           <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-400">
             <CheckCircle2 className="h-3 w-3" />
             На просмотре
           </span>
-        )}
+        ) : countdown ? (
+          <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/12 px-2 py-0.5 text-[11px] font-bold text-amber-300">
+            <Clock className="h-3 w-3" />
+            До старта: {countdown}
+          </span>
+        ) : null}
       </div>
 
       <div className="p-4 space-y-4">
@@ -273,21 +300,40 @@ export function MatchPredictionCard({
             </button>
           </div>
         ) : (
-          <div className="rounded-2xl border border-white/10 bg-[#0d1016] p-3.5 flex items-center justify-between text-xs">
-            <div className="flex items-center gap-2 text-zinc-400">
-              <Lock className="h-4 w-4 text-zinc-500" />
-              <span>
-                {match.status === "finished"
-                  ? "Матч завершён"
-                  : "Приём прогнозов закрыт (матч начался)"}
-              </span>
+          <div className="rounded-2xl border border-white/10 bg-[#0d1016] p-3.5 space-y-2 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-zinc-400">
+                <Lock className="h-4 w-4 text-zinc-500" />
+                <span>
+                  {match.status === "finished"
+                    ? "Матч завершён"
+                    : "Приём прогнозов закрыт (матч начался)"}
+                </span>
+              </div>
+              {match.prediction ? (
+                <span className="rounded-lg bg-white/10 px-2.5 py-1 font-bold text-white">
+                  Ваш: {match.prediction.homeScore}:{match.prediction.awayScore}
+                </span>
+              ) : (
+                <span className="text-zinc-500">Без прогноза</span>
+              )}
             </div>
-            {match.prediction ? (
-              <span className="rounded-lg bg-white/10 px-2.5 py-1 font-bold text-white">
-                Ваш: {match.prediction.homeScore}:{match.prediction.awayScore}
-              </span>
-            ) : (
-              <span className="text-zinc-500">Без прогноза</span>
+            {match.status === "finished" && match.prediction && (
+              <div
+                className={`rounded-xl px-3 py-1.5 font-bold ${
+                  (match.predictionPoints ?? 0) >= pointsExact
+                    ? "bg-amber-400/15 text-amber-300"
+                    : (match.predictionPoints ?? 0) > 0
+                    ? "bg-emerald-500/15 text-emerald-300"
+                    : "bg-white/5 text-zinc-400"
+                }`}
+              >
+                {(match.predictionPoints ?? 0) >= pointsExact
+                  ? `🎯 Точный счёт! Начислено +${match.predictionPoints} б.`
+                  : (match.predictionPoints ?? 0) > 0
+                  ? `✓ Угадан исход! Начислено +${match.predictionPoints} б.`
+                  : "Прогноз не совпал (0 б.)"}
+              </div>
             )}
           </div>
         )}

@@ -13,6 +13,10 @@ export async function POST(request: Request) {
   const pointsRequired = Number(body.pointsRequired);
   const emoji = String(body.emoji ?? "🎁").trim().slice(0, 8) || "🎁";
   const requiresVip = body.requiresVip !== false;
+  const stockQty =
+    body.stockQty === "" || body.stockQty === null || body.stockQty === undefined
+      ? null
+      : Math.max(0, Number(body.stockQty));
 
   if (!title || !Number.isInteger(pointsRequired) || pointsRequired < 0) {
     return NextResponse.json(
@@ -22,10 +26,10 @@ export async function POST(request: Request) {
   }
 
   const created = await queryOne<{ id: number }>(
-    `INSERT INTO gifts (title, description, points_required, image_emoji, requires_vip)
-     VALUES ($1, $2, $3, $4, $5)
+    `INSERT INTO gifts (title, description, points_required, image_emoji, requires_vip, stock_qty)
+     VALUES ($1, $2, $3, $4, $5, $6)
      RETURNING id`,
-    [title, description, pointsRequired, emoji, requiresVip]
+    [title, description, pointsRequired, emoji, requiresVip, stockQty]
   );
 
   return NextResponse.json({ ok: true, id: created!.id }, { status: 201 });

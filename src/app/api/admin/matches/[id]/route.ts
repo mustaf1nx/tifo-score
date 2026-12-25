@@ -72,5 +72,46 @@ export async function PATCH(
     ]);
   }
 
+  if (typeof body.homeTeam === "string" && body.homeTeam.trim()) {
+    await query(`UPDATE matches SET home_team = $1 WHERE id = $2`, [
+      body.homeTeam.trim().slice(0, 80),
+      matchId,
+    ]);
+  }
+  if (typeof body.awayTeam === "string" && body.awayTeam.trim()) {
+    await query(`UPDATE matches SET away_team = $1 WHERE id = $2`, [
+      body.awayTeam.trim().slice(0, 80),
+      matchId,
+    ]);
+  }
+  if (typeof body.tournament === "string") {
+    await query(`UPDATE matches SET tournament = $1 WHERE id = $2`, [
+      body.tournament.trim().slice(0, 100),
+      matchId,
+    ]);
+  }
+  if (typeof body.location === "string") {
+    await query(`UPDATE matches SET location = $1 WHERE id = $2`, [
+      body.location.trim().slice(0, 140),
+      matchId,
+    ]);
+  }
+
+  return NextResponse.json({ ok: true });
+}
+
+export async function DELETE(
+  _request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  if (!(await isAdminAuthenticated())) {
+    return NextResponse.json({ error: "Нет прав администратора" }, { status: 403 });
+  }
+  const { id } = await context.params;
+  const matchId = Number(id);
+  if (!Number.isInteger(matchId) || matchId <= 0) {
+    return NextResponse.json({ error: "Некорректный ID матча" }, { status: 400 });
+  }
+  await query(`DELETE FROM matches WHERE id = $1`, [matchId]);
   return NextResponse.json({ ok: true });
 }

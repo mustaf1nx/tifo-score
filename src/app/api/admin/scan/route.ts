@@ -1,12 +1,15 @@
 import { NextResponse } from "next/server";
-import { queryOne, runInTransaction } from "@/lib/db";
+import { queryAll, queryOne, runInTransaction } from "@/lib/db";
 import {
+  computeEffectiveVipStatus,
+  formatBirthDateIso,
   formatPhoneDisplay,
   isAdminAuthenticated,
   normalizePhone,
   UserRecord,
 } from "@/lib/auth";
 import {
+  getBirthdayWindowInfo,
   getScoringSettings,
   getUserBalance,
   getUserViewingStreak,
@@ -148,7 +151,19 @@ export async function POST(request: Request) {
       };
     });
 
-    const balance = await getUserBalance(user.id);
+    const [balance, pendingGifts] = await Promise.all([
+      getUserBalance(user.id),
+      queryAll<{ id: number; title: string; image_emoji: string }>(
+        `SELECT r.id, g.title, g.image_emoji
+         FROM gift_redemptions r
+         JOIN gifts g ON g.id = r.gift_id
+         WHERE r.user_id = $1 AND r.status = 'requested'
+         ORDER BY r.id ASC`,
+        [user.id]
+      ),
+    ]);
+
+    const bInfo = getBirthdayWindowInfo(formatBirthDateIso(user.birth_date));
 
     return NextResponse.json({
       ...result,
@@ -158,6 +173,13 @@ export async function POST(request: Request) {
         fullName: user.full_name,
         phoneDisplay: formatPhoneDisplay(user.phone_normalized),
         cardCode: user.card_code,
+        vipStatus: computeEffectiveVipStatus(user),
+        isBirthdayWindow: bInfo.isBirthdayWindow,
+        pendingGifts: pendingGifts.map((g) => ({
+          redemptionId: g.id,
+          title: g.title,
+          emoji: g.image_emoji,
+        })),
       },
     });
   } catch (err) {

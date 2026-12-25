@@ -12,11 +12,13 @@ interface QuizItem {
   description: string;
   kind: "quiz" | "poll";
   pointsReward: number;
+  totalParticipants?: number;
   questions: Array<{
     id: number;
     questionText: string;
     options: string[];
     correctOptionIndex: number | null;
+    optionCounts?: number[] | null;
   }>;
   submission: {
     answers: number[];
@@ -201,6 +203,15 @@ export default function QuizzesPage() {
                                   "border-[#da291c] bg-[#da291c]/20 text-white font-bold";
                               }
 
+                              const totalVotes = q.optionCounts
+                                ? q.optionCounts.reduce((a, b) => a + b, 0)
+                                : 0;
+                              const optCount = q.optionCounts ? q.optionCounts[optIdx] ?? 0 : 0;
+                              const pct =
+                                sub && totalVotes > 0
+                                  ? Math.round((optCount / totalVotes) * 100)
+                                  : null;
+
                               return (
                                 <button
                                   key={optIdx}
@@ -214,9 +225,22 @@ export default function QuizzesPage() {
                                       quiz.questions.length
                                     )
                                   }
-                                  className={`w-full rounded-xl border px-3 py-2.5 text-left text-xs transition ${cls}`}
+                                  className={`relative w-full overflow-hidden rounded-xl border px-3 py-2.5 text-left text-xs transition ${cls}`}
                                 >
-                                  {opt}
+                                  {pct !== null && (
+                                    <div
+                                      className="pointer-events-none absolute inset-y-0 left-0 bg-white/10 transition-all"
+                                      style={{ width: `${pct}%` }}
+                                    />
+                                  )}
+                                  <div className="relative flex items-center justify-between gap-2">
+                                    <span>{opt}</span>
+                                    {pct !== null && (
+                                      <span className="shrink-0 font-mono text-[11px] font-bold opacity-85">
+                                        {pct}% ({optCount})
+                                      </span>
+                                    )}
+                                  </div>
                                 </button>
                               );
                             })}

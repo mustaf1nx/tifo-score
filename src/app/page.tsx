@@ -24,6 +24,7 @@ function HomeContent() {
 
   const { data, loading, refresh } = useMe();
   const [togglingClubId, setTogglingClubId] = useState<number | null>(null);
+  const [matchTab, setMatchTab] = useState<"upcoming" | "finished">("upcoming");
 
   if (loading) {
     return (
@@ -169,30 +170,67 @@ function HomeContent() {
         </section>
 
         {/* Matches & Predictions */}
-        {data.matches.length > 0 && (
-          <section className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-extrabold tracking-tight text-white">
-                Прогноз на матч
-              </h2>
-              <span className="text-xs text-zinc-400">До стартового свистка</span>
-            </div>
+        {data.matches.length > 0 && (() => {
+          const upcoming = data.matches.filter((m) => m.status !== "finished");
+          const finished = data.matches.filter((m) => m.status === "finished");
+          const shown =
+            matchTab === "upcoming"
+              ? upcoming.length > 0
+                ? upcoming
+                : finished
+              : finished;
+          return (
+            <section className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base font-extrabold tracking-tight text-white">
+                  Матчи и прогнозы
+                </h2>
+                {finished.length > 0 && upcoming.length > 0 ? (
+                  <div className="inline-flex rounded-xl bg-[#13161d] p-0.5 border border-white/10 text-[11px] font-bold">
+                    <button
+                      type="button"
+                      onClick={() => setMatchTab("upcoming")}
+                      className={`rounded-lg px-2.5 py-1 ${
+                        matchTab === "upcoming"
+                          ? "bg-[#da291c] text-white"
+                          : "text-zinc-400"
+                      }`}
+                    >
+                      Ближайшие ({upcoming.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMatchTab("finished")}
+                      className={`rounded-lg px-2.5 py-1 ${
+                        matchTab === "finished"
+                          ? "bg-[#da291c] text-white"
+                          : "text-zinc-400"
+                      }`}
+                    >
+                      Прошедшие ({finished.length})
+                    </button>
+                  </div>
+                ) : (
+                  <span className="text-xs text-zinc-400">До стартового свистка</span>
+                )}
+              </div>
 
-            <div className="space-y-3">
-              {data.matches.map((m) => (
-                <MatchPredictionCard
-                  key={m.id}
-                  match={m}
-                  pointsAttendance={data.settings.points_attendance}
-                  pointsOutcome={data.settings.points_outcome}
-                  pointsExact={data.settings.points_exact_score}
-                  onJoinClub={handleToggleClub}
-                  onSaved={refresh}
-                />
-              ))}
-            </div>
-          </section>
-        )}
+              <div className="space-y-3">
+                {shown.map((m) => (
+                  <MatchPredictionCard
+                    key={m.id}
+                    match={m}
+                    pointsAttendance={data.settings.points_attendance}
+                    pointsOutcome={data.settings.points_outcome}
+                    pointsExact={data.settings.points_exact_score}
+                    onJoinClub={handleToggleClub}
+                    onSaved={refresh}
+                  />
+                ))}
+              </div>
+            </section>
+          );
+        })()}
 
         {/* VIP CTA Card */}
         <Link

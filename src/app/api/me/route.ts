@@ -77,6 +77,7 @@ export async function GET() {
     pred_away: number | null;
     pred_updated_at: string | Date | null;
     checked_in_at: string | Date | null;
+    prediction_points: number;
   }>(
     `SELECT
        m.*,
@@ -90,7 +91,13 @@ export async function GET() {
          SELECT ch.scanned_at FROM checkins ch
          WHERE ch.match_id = m.id AND ch.user_id = $1 AND ch.cancelled_at IS NULL
          LIMIT 1
-       ) AS checked_in_at
+       ) AS checked_in_at,
+       (
+         SELECT COALESCE(SUM(l.points), 0)::double precision FROM point_ledger l
+         WHERE l.match_id = m.id AND l.user_id = $1
+           AND l.type IN ('prediction_outcome', 'prediction_exact')
+           AND l.voided_at IS NULL
+       ) AS prediction_points
      FROM matches m
      JOIN clubs c ON c.id = m.club_id
      LEFT JOIN predictions p ON p.match_id = m.id AND p.user_id = $1
@@ -124,6 +131,7 @@ export async function GET() {
           }
         : null,
     checkedInAt: m.checked_in_at ? new Date(m.checked_in_at).toISOString() : null,
+    predictionPoints: Number(m.prediction_points) || 0,
   }));
 
   const ledger = await queryAll<{
@@ -151,6 +159,20 @@ export async function GET() {
   }>(`SELECT price_kzt, comment, created_at FROM vip_intents WHERE user_id = $1`, [
     member.id,
   ]);
+
+  const pendingVipPayment = await queryOne<{
+    id: number;
+    amount_kzt: number;
+    months: number;
+    method: string;
+    created_at: string | Date;
+  }>(
+    `SELECT id, amount_kzt, months, method, created_at
+     FROM vip_payments
+     WHERE user_id = $1 AND status = 'pending'
+     ORDER BY id DESC LIMIT 1`,
+    [member.id]
+  );
 
   const birthDate = formatBirthDateIso(member.birth_date);
   const birthdayInfo = getBirthdayWindowInfo(birthDate);
@@ -217,6 +239,15 @@ export async function GET() {
           createdAt: new Date(vipIntent.created_at).toISOString(),
         }
       : { interested: false },
+    pendingVipPayment: pendingVipPayment
+      ? {
+          id: pendingVipPayment.id,
+          amountKzt: pendingVipPayment.amount_kzt,
+          months: pendingVipPayment.months,
+          method: pendingVipPayment.method,
+          createdAt: new Date(pendingVipPayment.created_at).toISOString(),
+        }
+      : null,
     settings,
   });
 }
