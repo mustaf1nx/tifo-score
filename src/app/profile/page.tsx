@@ -101,6 +101,21 @@ export default function ProfilePage() {
     await refresh();
   }
 
+  async function handleRotateLink() {
+    if (
+      !window.confirm(
+        "Создать новую личную ссылку? Старая ссылка перестанет работать, а другие устройства будут выведены из кабинета."
+      )
+    ) {
+      return;
+    }
+    const res = await fetch("/api/me/rotate-link", { method: "POST" });
+    if (res.ok) {
+      await refresh();
+      window.alert("Готово! Скопируйте и сохраните новую ссылку.");
+    }
+  }
+
   const joinedClubs = data.clubs.filter((c) => c.joined);
 
   return (
@@ -237,6 +252,14 @@ export default function ProfilePage() {
               <span>Сохранить / Поделиться</span>
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={handleRotateLink}
+            className="w-full text-center text-[11px] font-semibold text-zinc-500 underline-offset-2 hover:text-zinc-300 hover:underline"
+          >
+            Ссылка попала к чужим? Создать новую
+          </button>
         </div>
 
         {/* Points Ledger History */}

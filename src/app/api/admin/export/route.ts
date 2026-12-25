@@ -3,7 +3,11 @@ import { getDb } from "@/lib/db";
 import { formatPhoneDisplay, isAdminAuthenticated } from "@/lib/auth";
 
 function csvEscape(value: string | number | null | undefined): string {
-  const s = value === null || value === undefined ? "" : String(value);
+  let s = value === null || value === undefined ? "" : String(value);
+  // Prevent CSV/formula injection in Excel / Google Sheets (e.g. name "=HYPERLINK(...)")
+  if (typeof value === "string" && /^[=+\-@\t\r]/.test(s)) {
+    s = `'${s}`;
+  }
   if (s.includes(",") || s.includes('"') || s.includes("\n") || s.includes(";")) {
     return `"${s.replace(/"/g, '""')}"`;
   }

@@ -22,12 +22,56 @@ export interface UserRecord {
   created_at: string;
 }
 
-export function getAdminPin(): string {
-  return process.env.ADMIN_PIN || "271226";
+const isProd = process.env.NODE_ENV === "production";
+
+/** In production the admin PIN MUST come from env; otherwise admin login is disabled. */
+export function getAdminPin(): string | null {
+  if (process.env.ADMIN_PIN && process.env.ADMIN_PIN.length >= 6) {
+    return process.env.ADMIN_PIN;
+  }
+  return isProd ? null : "271226";
 }
 
 function getSessionSecret(): string {
-  return process.env.SESSION_SECRET || "tifo-score-local-dev-secret-2026";
+  if (process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 16) {
+    return process.env.SESSION_SECRET;
+  }
+  if (isProd) {
+    throw new Error("SESSION_SECRET is not configured");
+  }
+  return "tifo-score-local-dev-secret-2026";
+}
+
+export function safeEqual(a: string, b: string): boolean {
+  const ha = crypto.createHash("sha256").update(a).digest();
+  const hb = crypto.createHash("sha256").update(b).digest();
+  return crypto.timingSafeEqual(ha, hb);
+}
+
+function nameTokens(name: string): string[] {
+  return name
+    .toLowerCase()
+    .replace(/ё/g, "е")
+    .split(/[\s\-.,]+/)
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 2);
+}
+
+/**
+ * Login check without SMS: the visitor must know the phone AND at least
+ * one full word of the registered name (first name or surname).
+ */
+export function nameMatches(registered: string, input: string): boolean {
+  const reg = new Set(nameTokens(registered));
+  const inp = nameTokens(input);
+  return inp.length > 0 && inp.some((t) => reg.has(t));
+}
+
+/** "Аскар Сериков" -> "Аскар С." for public leaderboards. */
+export function maskName(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  if (parts.length <= 1) return parts[0] ?? "Болельщик";
+  return `${parts[0]} ${parts[parts.length - 1].charAt(0).toUpperCase()}.`;
 }
 
 export function normalizePhone(input: string): string {

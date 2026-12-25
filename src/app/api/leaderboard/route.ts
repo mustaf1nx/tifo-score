@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCurrentMember } from "@/lib/auth";
+import { getCurrentMember, maskName } from "@/lib/auth";
 import { getLeaderboard } from "@/lib/scoring";
 
 export async function GET(request: Request) {
@@ -14,6 +14,11 @@ export async function GET(request: Request) {
 
   const rows = getLeaderboard(
     clubId && Number.isInteger(clubId) && clubId > 0 ? clubId : undefined
+  ).map((r) =>
+    // Privacy: other fans only see "Имя Ф." and no card number
+    r.userId === member.id
+      ? r
+      : { ...r, fullName: maskName(r.fullName), cardCode: null }
   );
 
   return NextResponse.json({

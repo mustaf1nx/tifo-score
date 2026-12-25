@@ -56,6 +56,15 @@ function HomeContent() {
   }
 
   async function handleToggleClub(clubId: number) {
+    const club = data?.clubs.find((c) => c.id === clubId);
+    if (
+      club?.joined &&
+      !window.confirm(
+        `Выйти из сообщества «${club.name}»? Вы пропадёте из его рейтинга и не сможете делать прогнозы на его матчи.`
+      )
+    ) {
+      return;
+    }
     setTogglingClubId(clubId);
     try {
       await fetch(`/api/clubs/${clubId}/toggle`, { method: "POST" });

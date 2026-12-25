@@ -87,21 +87,19 @@ export function getUserBalance(userId: number): number {
  */
 export function getUserViewingStreak(userId: number, clubId?: number): number {
   const db = getDb();
-  const matches = (
+  const allMatches = (
     clubId
       ? db
           .prepare(
-            `SELECT id FROM matches WHERE is_club_viewing = 1 AND club_id = ? ORDER BY kickoff_at DESC, id DESC`
+            `SELECT id, kickoff_at FROM matches WHERE is_club_viewing = 1 AND club_id = ?`
           )
           .all(clubId)
       : db
-          .prepare(
-            `SELECT id FROM matches WHERE is_club_viewing = 1 ORDER BY kickoff_at DESC, id DESC`
-          )
+          .prepare(`SELECT id, kickoff_at FROM matches WHERE is_club_viewing = 1`)
           .all()
-  ) as Array<{ id: number }>;
+  ) as Array<{ id: number; kickoff_at: string }>;
 
-  if (matches.length === 0) return 0;
+  if (allMatches.length === 0) return 0;
 
   const checkins = db
     .prepare(
@@ -110,14 +108,18 @@ export function getUserViewingStreak(userId: number, clubId?: number): number {
     .all(userId) as Array<{ match_id: number }>;
   const attendedSet = new Set(checkins.map((c) => c.match_id));
 
+  // Only matches that already started (or that the fan already attended, e.g. arrived
+  // before kickoff) count. A missed past viewing breaks the streak.
+  const now = Date.now();
+  const relevant = allMatches
+    .map((m) => ({ id: m.id, ts: Date.parse(m.kickoff_at) }))
+    .filter((m) => attendedSet.has(m.id) || (Number.isFinite(m.ts) && m.ts <= now))
+    .sort((a, b) => b.ts - a.ts || b.id - a.id);
+
   let streak = 0;
-  for (const m of matches) {
-    if (attendedSet.has(m.id)) {
-      streak++;
-    } else if (streak > 0) {
-      // Break once a previous viewing was missed after an attended one
-      break;
-    }
+  for (const m of relevant) {
+    if (!attendedSet.has(m.id)) break;
+    streak++;
   }
   return streak;
 }
@@ -303,15 +305,19 @@ export function getLeaderboard(clubId?: number): LeaderboardRow[] {
               u.full_name,
               u.card_code,
               COALESCE(SUM(CASE WHEN l.voided_at IS NULL THEN l.points ELSE 0 END), 0) AS points,
-              (SELECT COUNT(*) FROM checkins c WHERE c.user_id = u.id AND c.cancelled_at IS NULL) AS attendance_count,
+              (
+                SELECT COUNT(*) FROM checkins c
+                JOIN matches mm ON mm.id = c.match_id
+                WHERE c.user_id = u.id AND c.cancelled_at IS NULL AND mm.club_id = ?
+              ) AS attendance_count,
               EXISTS(SELECT 1 FROM vip_intents v WHERE v.user_id = u.id) AS is_vip_intent
             FROM users u
             JOIN club_memberships cm ON cm.user_id = u.id AND cm.club_id = ?
-            LEFT JOIN point_ledger l ON l.user_id = u.id
+            LEFT JOIN point_ledger l ON l.user_id = u.id AND l.club_id = ?
             GROUP BY u.id
             ORDER BY points DESC, attendance_count DESC, u.created_at ASC
           `)
-          .all(clubId)
+          .all(clubId, clubId, clubId)
       : db
           .prepare(`
             SELECT

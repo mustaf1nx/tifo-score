@@ -9,7 +9,8 @@ interface QrScannerWidgetProps {
 }
 
 export function QrScannerWidget({ onCodeDetected, busy }: QrScannerWidgetProps) {
-  const [cameraActive, setCameraActive] = useState(false);
+  const [phase, setPhase] = useState<"idle" | "starting" | "active">("idle");
+  const cameraActive = phase === "active";
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [manualCode, setManualCode] = useState("");
   const scannerRef = useRef<{
@@ -27,7 +28,7 @@ export function QrScannerWidget({ onCodeDetected, busy }: QrScannerWidgetProps) 
   async function stopCamera() {
     const inst = scannerRef.current;
     scannerRef.current = null;
-    setCameraActive(false);
+    setPhase("idle");
     if (inst) {
       try {
         await inst.stop();
@@ -44,6 +45,9 @@ export function QrScannerWidget({ onCodeDetected, busy }: QrScannerWidgetProps) 
 
   async function startCamera() {
     setCameraError(null);
+    setPhase("starting");
+    // Let React render the visible container first: html5-qrcode needs a non-zero width
+    await new Promise((r) => setTimeout(r, 60));
     try {
       const { Html5Qrcode } = await import("html5-qrcode");
       const html5QrCode = new Html5Qrcode("tifo-qr-reader");
@@ -81,10 +85,10 @@ export function QrScannerWidget({ onCodeDetected, busy }: QrScannerWidgetProps) 
         }
       );
 
-      setCameraActive(true);
+      setPhase("active");
     } catch (err) {
       scannerRef.current = null;
-      setCameraActive(false);
+      setPhase("idle");
       const msg =
         err instanceof Error ? err.message : "Не удалось запустить камеру";
       setCameraError(
@@ -120,10 +124,16 @@ export function QrScannerWidget({ onCodeDetected, busy }: QrScannerWidgetProps) 
       <div className="overflow-hidden rounded-3xl border border-white/12 bg-[#0b0d12]">
         <div
           id="tifo-qr-reader"
-          className={`w-full ${cameraActive ? "min-h-[280px]" : "hidden"}`}
+          className={`w-full ${phase !== "idle" ? "min-h-[280px]" : "hidden"}`}
         />
 
-        {!cameraActive && (
+        {phase === "starting" && (
+          <div className="px-4 py-3 text-center text-xs text-zinc-400">
+            Запускаем камеру… Разрешите доступ в браузере.
+          </div>
+        )}
+
+        {phase === "idle" && (
           <div className="flex flex-col items-center justify-center px-6 py-10 text-center space-y-3">
             <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#da291c]/15 text-[#ff453a]">
               <Camera className="h-7 w-7" />

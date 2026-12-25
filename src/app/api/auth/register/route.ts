@@ -2,17 +2,25 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import {
   generateAccessToken,
+  nameMatches,
   normalizePhone,
   setMemberSessionCookie,
   UserRecord,
 } from "@/lib/auth";
+import { getClientIp, hitLimit, peekLimit, resetLimit } from "@/lib/rateLimit";
+
+const LOGIN_FAIL_MAX = 5;
+const LOGIN_FAIL_WINDOW = 15 * 60 * 1000;
+// Many fans share one bar Wi-Fi IP, so the registration limit is generous.
+const REGISTER_MAX_PER_IP = 80;
+const REGISTER_WINDOW = 10 * 60 * 1000;
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
+    const body = await request.json().catch(() => ({}));
     const mode = body.mode === "login" ? "login" : "register";
-    const fullName = String(body.fullName ?? "").trim().replace(/\s+/g, " ");
-    const phoneRaw = String(body.phone ?? "").trim();
+    const fullName = String(body.fullName ?? "").trim().replace(/\s+/g, " ").slice(0, 80);
+    const phoneRaw = String(body.phone ?? "").trim().slice(0, 30);
     const phoneNormalized = normalizePhone(phoneRaw);
 
     if (phoneNormalized.length < 10 || phoneNormalized.length > 15) {
@@ -23,26 +31,45 @@ export async function POST(request: Request) {
     }
 
     const db = getDb();
-    const existing = db
-      .prepare(`SELECT * FROM users WHERE phone_normalized = ?`)
-      .get(phoneNormalized) as UserRecord | undefined;
 
     if (mode === "login") {
-      if (!existing) {
+      const failKey = `login-fail:${phoneNormalized}`;
+      const state = peekLimit(failKey, LOGIN_FAIL_MAX);
+      if (!state.allowed) {
         return NextResponse.json(
-          { error: "Участник с таким номером не найден. Зарегистрируйтесь за 15 секунд." },
-          { status: 404 }
+          {
+            error: `Слишком много неудачных попыток. Попробуйте через ${Math.ceil(
+              state.retryAfterSec / 60
+            )} мин. или откройте кабинет по личной ссылке.`,
+          },
+          { status: 429 }
         );
       }
-      if (fullName.length > 0) {
-        const inputFirst = fullName.toLowerCase().split(" ")[0];
-        if (!existing.full_name.toLowerCase().includes(inputFirst)) {
-          return NextResponse.json(
-            { error: "ФИО не совпадает с указанным при регистрации. Или откройте кабинет по личной ссылке." },
-            { status: 403 }
-          );
-        }
+
+      if (fullName.length < 2) {
+        return NextResponse.json(
+          { error: "Для входа укажите имя или фамилию, как при регистрации" },
+          { status: 400 }
+        );
       }
+
+      const existing = db
+        .prepare(`SELECT * FROM users WHERE phone_normalized = ?`)
+        .get(phoneNormalized) as UserRecord | undefined;
+
+      // Same generic answer for "no such phone" and "wrong name" to prevent enumeration
+      if (!existing || !nameMatches(existing.full_name, fullName)) {
+        hitLimit(failKey, LOGIN_FAIL_MAX, LOGIN_FAIL_WINDOW);
+        return NextResponse.json(
+          {
+            error:
+              "Не нашли участника с таким телефоном и именем. Проверьте данные или зарегистрируйтесь.",
+          },
+          { status: 403 }
+        );
+      }
+
+      resetLimit(failKey);
       await setMemberSessionCookie(existing.access_token);
       return NextResponse.json({
         user: {
@@ -54,17 +81,34 @@ export async function POST(request: Request) {
     }
 
     // Register mode
-    if (fullName.length < 2) {
+    const ipLimit = hitLimit(
+      `register:${getClientIp(request)}`,
+      REGISTER_MAX_PER_IP,
+      REGISTER_WINDOW
+    );
+    if (!ipLimit.allowed) {
       return NextResponse.json(
-        { error: "Введите ваши ФИО (минимум 2 символа)" },
+        { error: "Слишком много регистраций с этой сети. Попробуйте через несколько минут." },
+        { status: 429 }
+      );
+    }
+
+    if (fullName.length < 2 || !/[a-zа-яё]/i.test(fullName)) {
+      return NextResponse.json(
+        { error: "Введите ваши имя и фамилию" },
         { status: 400 }
       );
     }
 
+    const existing = db
+      .prepare(`SELECT id FROM users WHERE phone_normalized = ?`)
+      .get(phoneNormalized);
+
     if (existing) {
       return NextResponse.json(
         {
-          error: "Этот номер телефона уже зарегистрирован. Перейдите во вкладку «Войти» или откройте вашу личную ссылку.",
+          error:
+            "Этот номер уже зарегистрирован. Перейдите во вкладку «Уже зарегистрирован» или откройте вашу личную ссылку.",
           code: "PHONE_EXISTS",
         },
         { status: 409 }
@@ -82,17 +126,10 @@ export async function POST(request: Request) {
       `)
       .run(fullName, phoneRaw, phoneNormalized, accessToken, isTest);
 
-    const userId = Number(info.lastInsertRowid);
     await setMemberSessionCookie(accessToken);
 
     return NextResponse.json(
-      {
-        user: {
-          id: userId,
-          fullName,
-          cardIssued: false,
-        },
-      },
+      { user: { id: Number(info.lastInsertRowid), fullName, cardIssued: false } },
       { status: 201 }
     );
   } catch (err) {

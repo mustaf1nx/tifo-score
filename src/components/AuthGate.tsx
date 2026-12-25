@@ -194,14 +194,15 @@ export function AuthGate({
           <form onSubmit={handleAuthSubmit} className="space-y-4">
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-zinc-300">
-                {mode === "register" ? "ФИО" : "Имя или фамилия (для проверки)"}
+                {mode === "register" ? "Имя и фамилия" : "Имя или фамилия (как при регистрации)"}
               </label>
               <div className="relative">
                 <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
                 <input
                   type="text"
-                  required={mode === "register"}
+                  required
                   autoComplete="name"
+                  maxLength={80}
                   placeholder="Например, Аскар Сериков"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}

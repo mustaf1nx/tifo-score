@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Copy,
   Crown,
+  Database,
   Download,
   History,
   Lock,
@@ -125,6 +126,8 @@ interface ScanBanner {
   checkinId?: number;
 }
 
+let sharedAudioCtx: AudioContext | null = null;
+
 function playBeep(kind: "ok" | "dup" | "err") {
   try {
     const AudioCtx =
@@ -132,7 +135,9 @@ function playBeep(kind: "ok" | "dup" | "err") {
       (window as unknown as { webkitAudioContext: typeof AudioContext })
         .webkitAudioContext;
     if (!AudioCtx) return;
-    const ctx = new AudioCtx();
+    if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
+    const ctx = sharedAudioCtx;
+    if (ctx.state === "suspended") void ctx.resume();
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.connect(gain);
@@ -372,6 +377,32 @@ export default function AdminPage() {
     await loadOverview();
   }
 
+  async function handleAdjustPoints(userId: number, fullName: string) {
+    const raw = window.prompt(
+      `Сколько баллов начислить «${fullName}»? (отрицательное число — штраф)`,
+      "5"
+    );
+    if (raw === null) return;
+    const points = Number(raw.replace(",", "."));
+    if (!Number.isFinite(points) || points === 0) {
+      window.alert("Введите число, например 5 или -3");
+      return;
+    }
+    const note = window.prompt("Причина (будет видна участнику в истории):", "Бонус за квиз");
+    if (!note) return;
+    const res = await fetch(`/api/admin/users/${userId}/adjust`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ points, note }),
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      window.alert(json.error || "Ошибка");
+      return;
+    }
+    await loadOverview();
+  }
+
   async function handleCleanupTestUsers() {
     if (
       !window.confirm(
@@ -580,6 +611,14 @@ export default function AdminPage() {
             >
               <RefreshCw className="h-4 w-4" />
             </button>
+            <a
+              href="/api/admin/backup"
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#13161d] px-3 py-2 text-xs font-bold text-zinc-200 hover:text-white"
+              title="Скачать резервную копию базы"
+            >
+              <Database className="h-3.5 w-3.5" />
+              Бэкап
+            </a>
             <a
               href={`/api/admin/export?matchId=${selectedMatchId}`}
               className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-500"
@@ -843,14 +882,17 @@ export default function AdminPage() {
                     ))}
                   </select>
                   <input
-                    type="text"
+                    type="datetime-local"
                     required
-                    placeholder="Дата ISO (2027-01-03T21:30:00+05:00)"
-                    value={newMatch.kickoffAt}
+                    title="Дата и время начала (время Алматы)"
+                    value={newMatch.kickoffAt.slice(0, 16)}
                     onChange={(e) =>
-                      setNewMatch({ ...newMatch, kickoffAt: e.target.value })
+                      setNewMatch({
+                        ...newMatch,
+                        kickoffAt: e.target.value ? `${e.target.value}:00+05:00` : "",
+                      })
                     }
-                    className="rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-xs text-white"
+                    className="rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-xs text-white [color-scheme:dark]"
                   />
                   <input
                     type="text"
@@ -1099,6 +1141,15 @@ export default function AdminPage() {
                           title="Скопировать личную ссылку участника"
                         >
                           <Copy className="h-4 w-4" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleAdjustPoints(u.id, u.fullName)}
+                          className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-2.5 py-2 text-xs font-black text-amber-300 hover:bg-amber-400/20"
+                          title="Начислить бонус или штраф"
+                        >
+                          ±
                         </button>
 
                         <button
