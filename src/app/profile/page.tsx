@@ -10,6 +10,7 @@ import {
   Download,
   Flame,
   History,
+  KeyRound,
   Link2,
   LogOut,
   Pencil,
@@ -54,6 +55,10 @@ export default function ProfilePage() {
   const [nameInput, setNameInput] = useState("");
   const [savingName, setSavingName] = useState(false);
   const [downloadingCard, setDownloadingCard] = useState(false);
+  const [curPw, setCurPw] = useState("");
+  const [newPw, setNewPw] = useState("");
+  const [pwMsg, setPwMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [savingPw, setSavingPw] = useState(false);
 
   if (loading) {
     return (
@@ -106,6 +111,39 @@ export default function ProfilePage() {
       }
     }
     await handleCopyLink();
+  }
+
+  async function handleLogoutAll() {
+    if (!window.confirm("Выйти из кабинета на ВСЕХ устройствах?")) return;
+    await fetch("/api/auth/logout?all=1", { method: "POST" });
+    await refresh();
+  }
+
+  async function handleChangePassword(e: React.FormEvent) {
+    e.preventDefault();
+    setPwMsg(null);
+    setSavingPw(true);
+    try {
+      const res = await fetch("/api/me/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword: curPw, newPassword: newPw }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setPwMsg({ type: "err", text: json.error || "Ошибка смены пароля" });
+        return;
+      }
+      setCurPw("");
+      setNewPw("");
+      setPwMsg({
+        type: "ok",
+        text: "Пароль обновлён! Остальные устройства разлогинены.",
+      });
+      await refresh();
+    } finally {
+      setSavingPw(false);
+    }
   }
 
   async function handleLogout() {
@@ -604,6 +642,72 @@ export default function ProfilePage() {
               })}
             </div>
           )}
+        </section>
+
+        {/* Password & Security Card */}
+        <section className="rounded-3xl border border-white/10 bg-[#13161d] p-4 space-y-3">
+          <div className="flex items-start gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
+              <KeyRound className="h-4 w-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-white">
+                {data.user.hasPassword ? "Смена пароля" : "Установите пароль для входа"}
+              </h3>
+              <p className="mt-0.5 text-xs leading-relaxed text-zinc-400">
+                {data.user.hasPassword
+                  ? "При смене пароля все остальные открытые сессии автоматически завершатся."
+                  : "Ваш аккаунт был создан без пароля — задайте пароль, чтобы входить с любого устройства."}
+              </p>
+            </div>
+          </div>
+
+          <form onSubmit={handleChangePassword} className="space-y-2">
+            {data.user.hasPassword && (
+              <input
+                type="password"
+                required
+                placeholder="Текущий пароль"
+                value={curPw}
+                onChange={(e) => setCurPw(e.target.value)}
+                className="w-full rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-xs text-white"
+              />
+            )}
+            <input
+              type="password"
+              required
+              minLength={8}
+              placeholder="Новый пароль (от 8 символов, буквы и цифры)"
+              value={newPw}
+              onChange={(e) => setNewPw(e.target.value)}
+              className="w-full rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-xs text-white"
+            />
+            {pwMsg && (
+              <div
+                className={`text-xs font-semibold ${
+                  pwMsg.type === "ok" ? "text-emerald-300" : "text-red-300"
+                }`}
+              >
+                {pwMsg.text}
+              </div>
+            )}
+            <div className="flex gap-2">
+              <button
+                type="submit"
+                disabled={savingPw}
+                className="flex-1 rounded-xl bg-white/10 py-2.5 text-xs font-bold text-white hover:bg-white/15 disabled:opacity-60"
+              >
+                {savingPw ? "Сохраняем..." : "Сохранить пароль"}
+              </button>
+              <button
+                type="button"
+                onClick={handleLogoutAll}
+                className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2.5 text-[11px] font-bold text-red-300"
+              >
+                Выйти везде
+              </button>
+            </div>
+          </form>
         </section>
 
         <button

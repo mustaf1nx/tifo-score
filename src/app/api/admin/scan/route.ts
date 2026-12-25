@@ -4,7 +4,7 @@ import {
   computeEffectiveVipStatus,
   formatBirthDateIso,
   formatPhoneDisplay,
-  isAdminAuthenticated,
+  getCurrentAdmin,
   normalizePhone,
   UserRecord,
 } from "@/lib/auth";
@@ -16,7 +16,8 @@ import {
 } from "@/lib/scoring";
 
 export async function POST(request: Request) {
-  if (!(await isAdminAuthenticated())) {
+  const admin = await getCurrentAdmin();
+  if (!admin) {
     return NextResponse.json(
       { error: "У вас нет прав администратора для сканирования" },
       { status: 403 }
@@ -114,9 +115,9 @@ export async function POST(request: Request) {
 
       const insRes = await client.query<{ id: number; scanned_at: string | Date }>(
         `INSERT INTO checkins (user_id, match_id, scanned_by)
-         VALUES ($1, $2, 'admin')
+         VALUES ($1, $2, $3)
          RETURNING id, scanned_at`,
-        [user!.id, match.id]
+        [user!.id, match.id, admin.username]
       );
       const checkinId = insRes.rows[0].id;
       const streak = match.is_club_viewing ? currentStreakBefore + 1 : 0;

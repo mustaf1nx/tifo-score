@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
-import { generateAccessToken, getCurrentMember, setMemberSessionCookie } from "@/lib/auth";
+import {
+  generateAccessToken,
+  getCurrentMember,
+  revokeAllMemberSessions,
+} from "@/lib/auth";
 
 export async function POST() {
   const member = await getCurrentMember();
@@ -9,6 +13,6 @@ export async function POST() {
   }
   const token = generateAccessToken();
   await query(`UPDATE users SET access_token = $1 WHERE id = $2`, [token, member.id]);
-  await setMemberSessionCookie(token);
+  await revokeAllMemberSessions(member.id, true);
   return NextResponse.json({ ok: true, personalLinkPath: `/m/${token}` });
 }

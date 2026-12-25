@@ -4,14 +4,111 @@ import {
   computeEffectiveVipStatus,
   formatBirthDateIso,
   formatPhoneDisplay,
-  isAdminAuthenticated,
+  getCurrentAdmin,
   VipStatus,
 } from "@/lib/auth";
 import { getBirthdayWindowInfo, getScoringSettings, isPredictionOpen } from "@/lib/scoring";
 
 export async function GET() {
-  if (!(await isAdminAuthenticated())) {
+  const currentAdmin = await getCurrentAdmin();
+  if (!currentAdmin) {
     return NextResponse.json({ error: "Доступ только для администратора" }, { status: 401 });
+  }
+
+  // Restricted scanner view: no phones, no revenue, no payments, no admin list, no deletions
+  if (currentAdmin.role === "scanner") {
+    const [matchesRaw, recentCheckins] = await Promise.all([
+      queryAll<{
+        id: number;
+        club_id: number;
+        home_team: string;
+        away_team: string;
+        tournament: string;
+        location: string;
+        kickoff_at: string | Date;
+        status: string;
+        predictions_locked: boolean;
+        is_club_viewing: boolean;
+        home_score: number | null;
+        away_score: number | null;
+        scored_at: string | Date | null;
+        club_name: string;
+        club_badge: string;
+        checkin_count: number;
+        prediction_count: number;
+      }>(
+        `SELECT m.*, c.name AS club_name, c.badge_text AS club_badge,
+           (SELECT COUNT(*)::int FROM checkins ch WHERE ch.match_id = m.id AND ch.cancelled_at IS NULL) AS checkin_count,
+           (SELECT COUNT(*)::int FROM predictions p WHERE p.match_id = m.id) AS prediction_count
+         FROM matches m JOIN clubs c ON c.id = m.club_id
+         ORDER BY m.kickoff_at DESC, m.id DESC`
+      ),
+      queryAll<{
+        id: number;
+        user_id: number;
+        match_id: number;
+        scanned_at: string | Date;
+        cancelled_at: string | Date | null;
+        cancel_reason: string | null;
+        full_name: string;
+        card_code: string | null;
+        home_team: string;
+        away_team: string;
+        points_awarded: number | null;
+      }>(
+        `SELECT ch.id, ch.user_id, ch.match_id, ch.scanned_at, ch.cancelled_at, ch.cancel_reason,
+           u.full_name, u.card_code, m.home_team, m.away_team,
+           (SELECT l.points FROM point_ledger l WHERE l.checkin_id = ch.id LIMIT 1) AS points_awarded
+         FROM checkins ch
+         JOIN users u ON u.id = ch.user_id
+         JOIN matches m ON m.id = ch.match_id
+         ORDER BY ch.id DESC LIMIT 50`
+      ),
+    ]);
+
+    return NextResponse.json({
+      authenticated: true,
+      currentAdmin: {
+        id: currentAdmin.id,
+        username: currentAdmin.username,
+        displayName: currentAdmin.display_name,
+        role: currentAdmin.role,
+      },
+      stats: {
+        totalUsers: 0,
+        cardsIssued: 0,
+        activeCheckins: recentCheckins.filter((c) => !c.cancelled_at).length,
+        totalPredictions: 0,
+        vipIntentCount: 0,
+        activeVipCount: 0,
+        pendingGiftsCount: 0,
+        pendingPaymentsCount: 0,
+        totalRevenueKzt: 0,
+      },
+      clubs: [],
+      matches: matchesRaw.map((m) => ({
+        ...m,
+        kickoff_at: new Date(m.kickoff_at).toISOString(),
+        scored_at: m.scored_at ? new Date(m.scored_at).toISOString() : null,
+        prediction_open: isPredictionOpen(m),
+      })),
+      users: [],
+      recentCheckins: recentCheckins.map((c) => ({
+        ...c,
+        scanned_at: new Date(c.scanned_at).toISOString(),
+        cancelled_at: c.cancelled_at ? new Date(c.cancelled_at).toISOString() : null,
+      })),
+      recentLedger: [],
+      vipLeads: [],
+      gifts: [],
+      giftRedemptions: [],
+      partnerBonuses: [],
+      quizzes: [],
+      upcomingBirthdays: [],
+      vipPayments: [],
+      adminUsers: [],
+      settings: await getScoringSettings(),
+    });
   }
 
   const settings = await getScoringSettings();
@@ -31,6 +128,7 @@ export async function GET() {
     quizzesRaw,
     quizQuestions,
     vipPaymentsRaw,
+    adminUsersRaw,
   ] = await Promise.all([
     queryAll<{
       id: number;
@@ -288,6 +386,19 @@ export async function GET() {
        ORDER BY CASE WHEN p.status = 'pending' THEN 0 ELSE 1 END, p.id DESC
        LIMIT 100`
     ),
+    queryAll<{
+      id: number;
+      username: string;
+      display_name: string;
+      role: string;
+      is_active: boolean;
+      created_at: string | Date;
+      last_login_at: string | Date | null;
+    }>(
+      `SELECT id, username, display_name, role, is_active, created_at, last_login_at
+       FROM admin_users
+       ORDER BY CASE WHEN role = 'owner' THEN 0 ELSE 1 END, id ASC`
+    ),
   ]);
 
   const clubMap = new Map<number, Array<{ id: number; name: string; badge_text: string }>>();
@@ -378,6 +489,17 @@ export async function GET() {
 
   return NextResponse.json({
     authenticated: true,
+    currentAdmin: {
+      id: currentAdmin.id,
+      username: currentAdmin.username,
+      displayName: currentAdmin.display_name,
+      role: currentAdmin.role,
+    },
+    adminUsers: adminUsersRaw.map((a) => ({
+      ...a,
+      created_at: new Date(a.created_at).toISOString(),
+      last_login_at: a.last_login_at ? new Date(a.last_login_at).toISOString() : null,
+    })),
     stats,
     clubs,
     matches,

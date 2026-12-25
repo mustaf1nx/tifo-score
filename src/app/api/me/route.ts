@@ -202,6 +202,7 @@ export async function GET() {
         : null,
       vipPausedRemainingDays: member.vip_paused_remaining_days ?? 0,
       personalLinkPath: `/m/${member.access_token}`,
+      hasPassword: Boolean(member.password_hash),
       createdAt: new Date(member.created_at).toISOString(),
     },
     birthday: {

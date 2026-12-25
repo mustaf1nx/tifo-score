@@ -47,6 +47,7 @@ export interface MeData {
     vipExpiresAt: string | null;
     vipPausedRemainingDays: number;
     personalLinkPath: string;
+    hasPassword?: boolean;
     createdAt: string;
   };
   birthday: {

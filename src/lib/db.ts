@@ -1,4 +1,5 @@
 import { Pool, PoolClient, QueryResult, QueryResultRow } from "pg";
+import { hashPassword } from "./password";
 
 const globalForPg = globalThis as unknown as {
   __tifoPgPool?: Pool;
@@ -256,11 +257,85 @@ async function initSchemaAndSeed(pool: Pool): Promise<void> {
 
       ALTER TABLE gifts ADD COLUMN IF NOT EXISTS stock_qty INTEGER;
 
+      -- Auth v2: Passwords, Consent, DB-backed Sessions, Reset Tokens, Admin Users & Roles
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS consent_accepted_at TIMESTAMPTZ;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS password_updated_at TIMESTAMPTZ;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ;
+
+      CREATE TABLE IF NOT EXISTS user_sessions (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        token_hash TEXT NOT NULL UNIQUE,
+        user_agent TEXT NOT NULL DEFAULT '',
+        ip TEXT NOT NULL DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        expires_at TIMESTAMPTZ NOT NULL,
+        revoked_at TIMESTAMPTZ
+      );
+
+      CREATE TABLE IF NOT EXISTS password_reset_tokens (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        token_hash TEXT NOT NULL UNIQUE,
+        created_by_admin TEXT NOT NULL DEFAULT 'admin',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        expires_at TIMESTAMPTZ NOT NULL,
+        used_at TIMESTAMPTZ
+      );
+
+      CREATE TABLE IF NOT EXISTS admin_users (
+        id SERIAL PRIMARY KEY,
+        username TEXT NOT NULL UNIQUE,
+        display_name TEXT NOT NULL DEFAULT '',
+        password_hash TEXT NOT NULL,
+        role TEXT NOT NULL DEFAULT 'scanner' CHECK (role IN ('owner', 'scanner')),
+        is_active BOOLEAN NOT NULL DEFAULT TRUE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        last_login_at TIMESTAMPTZ
+      );
+
+      CREATE TABLE IF NOT EXISTS admin_sessions (
+        id SERIAL PRIMARY KEY,
+        admin_user_id INTEGER NOT NULL REFERENCES admin_users(id) ON DELETE CASCADE,
+        token_hash TEXT NOT NULL UNIQUE,
+        user_agent TEXT NOT NULL DEFAULT '',
+        ip TEXT NOT NULL DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        expires_at TIMESTAMPTZ NOT NULL,
+        revoked_at TIMESTAMPTZ
+      );
+
       CREATE INDEX IF NOT EXISTS idx_predictions_match ON predictions(match_id);
       CREATE INDEX IF NOT EXISTS idx_checkins_match ON checkins(match_id, cancelled_at);
       CREATE INDEX IF NOT EXISTS idx_gift_redemptions_user ON gift_redemptions(user_id, status);
       CREATE INDEX IF NOT EXISTS idx_vip_payments_status ON vip_payments(status, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_user_sessions_user ON user_sessions(user_id, revoked_at);
+      CREATE INDEX IF NOT EXISTS idx_admin_sessions_admin ON admin_sessions(admin_user_id, revoked_at);
     `);
+
+    // Seed initial owner admin account if none exists
+    const adminCnt = await client.query<{ cnt: string }>(
+      `SELECT COUNT(*)::text AS cnt FROM admin_users`
+    );
+    if (Number(adminCnt.rows[0].cnt) === 0) {
+      const initialUsername = (process.env.ADMIN_USERNAME || "admin").trim().toLowerCase();
+      const isProd = process.env.NODE_ENV === "production";
+      const initialPassword =
+        process.env.ADMIN_PASSWORD ||
+        process.env.ADMIN_PIN ||
+        (isProd ? null : "271226");
+      if (initialPassword) {
+        const pwHash = await hashPassword(initialPassword);
+        await client.query(
+          `INSERT INTO admin_users (username, display_name, password_hash, role, is_active)
+           VALUES ($1, $2, $3, 'owner', TRUE)
+           ON CONFLICT (username) DO NOTHING`,
+          [initialUsername, "Владелец", pwHash]
+        );
+      }
+    }
 
     // Seed default configurable settings
     const defaultSettings: Array<[string, string]> = [

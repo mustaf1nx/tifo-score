@@ -13,6 +13,7 @@ import {
   Gift,
   HelpCircle,
   History,
+  KeyRound,
   Lock,
   LogOut,
   Plus,
@@ -29,6 +30,8 @@ import {
 } from "lucide-react";
 import { QrScannerWidget } from "@/components/QrScannerWidget";
 import {
+  AdminAccount,
+  AdminAccountsCard,
   AdminBirthday,
   AdminBirthdaysCard,
   AdminClub,
@@ -45,6 +48,13 @@ import {
 
 interface AdminOverview {
   authenticated: true;
+  currentAdmin: {
+    id: number;
+    username: string;
+    displayName: string;
+    role: "owner" | "scanner";
+  };
+  adminUsers: AdminAccount[];
   stats: {
     totalUsers: number;
     cardsIssued: number;
@@ -217,6 +227,7 @@ function formatTs(raw: string): string {
 export default function AdminPage() {
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<AdminOverview | null>(null);
+  const [loginUsername, setLoginUsername] = useState("admin");
   const [pin, setPin] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loggingIn, setLoggingIn] = useState(false);
@@ -334,7 +345,7 @@ export default function AdminPage() {
       const res = await fetch("/api/admin/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pin }),
+        body: JSON.stringify({ username: loginUsername, password: pin }),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -494,6 +505,24 @@ export default function AdminPage() {
     await loadOverview();
   }
 
+  async function handleGenerateResetLink(userId: number, fullName: string) {
+    const res = await fetch(`/api/admin/users/${userId}/reset-link`, {
+      method: "POST",
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      notify("err", json.error || "Не удалось создать ссылку сброса");
+      return;
+    }
+    const fullUrl = `${window.location.origin}${json.resetPath}`;
+    try {
+      await navigator.clipboard.writeText(fullUrl);
+      notify("ok", `Одноразовая ссылка сброса пароля для «${fullName}» скопирована!`);
+    } catch {
+      window.prompt(`Одноразовая ссылка сброса для ${fullName} (24ч):`, fullUrl);
+    }
+  }
+
   async function handleUserVip(
     userId: number,
     action: "activate" | "extend" | "pause" | "resume" | "cancel"
@@ -646,17 +675,31 @@ export default function AdminPage() {
             <form onSubmit={handleLogin} className="space-y-4">
               <div>
                 <label className="mb-1.5 block text-xs font-semibold text-zinc-300">
-                  PIN-код администратора
+                  Логин сотрудника
+                </label>
+                <input
+                  type="text"
+                  autoComplete="username"
+                  required
+                  value={loginUsername}
+                  onChange={(e) => setLoginUsername(e.target.value)}
+                  placeholder="admin"
+                  className="w-full rounded-xl border border-white/10 bg-[#0b0d12] px-4 py-3 text-sm font-semibold text-white focus:border-[#da291c] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-zinc-300">
+                  Пароль
                 </label>
                 <input
                   type="password"
-                  inputMode="numeric"
-                  autoFocus
+                  autoComplete="current-password"
                   required
                   value={pin}
                   onChange={(e) => setPin(e.target.value)}
-                  placeholder="Введите PIN"
-                  className="w-full rounded-xl border border-white/10 bg-[#0b0d12] px-4 py-3.5 text-center text-lg font-bold tracking-[0.3em] text-white focus:border-[#da291c] focus:outline-none"
+                  placeholder="Введите пароль"
+                  className="w-full rounded-xl border border-white/10 bg-[#0b0d12] px-4 py-3 text-sm font-semibold text-white focus:border-[#da291c] focus:outline-none"
                 />
               </div>
 
@@ -691,6 +734,7 @@ export default function AdminPage() {
   });
 
   const activeMatch = data.matches.find((m) => m.id === selectedMatchId);
+  const isOwner = data.currentAdmin?.role !== "scanner";
 
   return (
     <div className="min-h-dvh bg-[#0a0b0e] text-[#f4f6fa] pb-16">
@@ -706,7 +750,8 @@ export default function AdminPage() {
                 TIFO ADMIN
               </div>
               <div className="text-[10px] text-zinc-400 mt-0.5">
-                Сканер и управление
+                {data.currentAdmin?.displayName || data.currentAdmin?.username} ·{" "}
+                {isOwner ? "Владелец" : "Сканер"}
               </div>
             </div>
           </div>
@@ -720,21 +765,25 @@ export default function AdminPage() {
             >
               <RefreshCw className="h-4 w-4" />
             </button>
-            <a
-              href="/api/admin/backup"
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#13161d] px-3 py-2 text-xs font-bold text-zinc-200 hover:text-white"
-              title="Скачать резервную копию базы"
-            >
-              <Database className="h-3.5 w-3.5" />
-              Бэкап
-            </a>
-            <a
-              href={`/api/admin/export?matchId=${selectedMatchId}`}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-500"
-            >
-              <Download className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">CSV итоги</span>
-            </a>
+            {isOwner && (
+              <>
+                <a
+                  href="/api/admin/backup"
+                  className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#13161d] px-3 py-2 text-xs font-bold text-zinc-200 hover:text-white"
+                  title="Скачать резервную копию базы"
+                >
+                  <Database className="h-3.5 w-3.5" />
+                  Бэкап
+                </a>
+                <a
+                  href={`/api/admin/export?matchId=${selectedMatchId}`}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-500"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">CSV итоги</span>
+                </a>
+              </>
+            )}
             <button
               type="button"
               onClick={handleLogout}
@@ -877,29 +926,32 @@ export default function AdminPage() {
 
         {/* Navigation Tabs */}
         <div className="flex gap-1.5 overflow-x-auto pb-1">
-          {[
-            { id: "scanner", label: "QR-сканер", icon: QrCode },
-            { id: "matches", label: "Матчи и счёт", icon: Trophy },
-            { id: "users", label: `Участники (${data.users.length})`, icon: Users },
-            {
-              id: "rewards",
-              label:
-                data.stats.pendingGiftsCount > 0
-                  ? `Подарки (${data.stats.pendingGiftsCount})`
-                  : "Подарки и партнёры",
-              icon: Gift,
-            },
-            { id: "quizzes", label: "Квизы", icon: HelpCircle },
-            { id: "ledger", label: "Журнал", icon: History },
-            {
-              id: "settings",
-              label:
-                data.stats.pendingPaymentsCount > 0
-                  ? `VIP и правила (${data.stats.pendingPaymentsCount})`
-                  : "VIP и правила",
-              icon: Settings,
-            },
-          ].map((item) => {
+          {(isOwner
+            ? [
+                { id: "scanner", label: "QR-сканер", icon: QrCode },
+                { id: "matches", label: "Матчи и счёт", icon: Trophy },
+                { id: "users", label: `Участники (${data.users.length})`, icon: Users },
+                {
+                  id: "rewards",
+                  label:
+                    data.stats.pendingGiftsCount > 0
+                      ? `Подарки (${data.stats.pendingGiftsCount})`
+                      : "Подарки и партнёры",
+                  icon: Gift,
+                },
+                { id: "quizzes", label: "Квизы", icon: HelpCircle },
+                { id: "ledger", label: "Журнал", icon: History },
+                {
+                  id: "settings",
+                  label:
+                    data.stats.pendingPaymentsCount > 0
+                      ? `VIP и правила (${data.stats.pendingPaymentsCount})`
+                      : "VIP и правила",
+                  icon: Settings,
+                },
+              ]
+            : [{ id: "scanner", label: "QR-сканер", icon: QrCode }]
+          ).map((item) => {
             const Icon = item.icon;
             const active = tab === item.id;
             return (
@@ -1425,6 +1477,15 @@ export default function AdminPage() {
 
                         <button
                           type="button"
+                          onClick={() => handleGenerateResetLink(u.id, u.fullName)}
+                          className="rounded-xl border border-sky-500/30 bg-sky-500/10 p-2 text-sky-300 hover:bg-sky-500/20"
+                          title="Создать одноразовую ссылку сброса пароля (24 ч)"
+                        >
+                          <KeyRound className="h-4 w-4" />
+                        </button>
+
+                        <button
+                          type="button"
                           onClick={() => {
                             const fullUrl = `${window.location.origin}${u.personalLinkPath}`;
                             navigator.clipboard
@@ -1794,6 +1855,16 @@ export default function AdminPage() {
                 Сохранить настройки
               </button>
             </form>
+
+            {/* Admin Accounts & Roles */}
+            {data.currentAdmin && (
+              <AdminAccountsCard
+                admins={data.adminUsers ?? []}
+                currentAdminId={data.currentAdmin.id}
+                onReload={loadOverview}
+                onNotify={notify}
+              />
+            )}
 
             {/* VIP Payments & Revenue */}
             <AdminVipPaymentsCard

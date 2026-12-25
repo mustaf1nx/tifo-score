@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { queryOne } from "@/lib/db";
-import { setMemberSessionCookie, UserRecord } from "@/lib/auth";
+import { createMemberSession, UserRecord } from "@/lib/auth";
+import { getClientIp } from "@/lib/rateLimit";
 
 export async function GET(
   request: Request,
@@ -25,7 +26,11 @@ export async function GET(
     return NextResponse.redirect(`${origin}/?error=invalid_link`);
   }
 
-  await setMemberSessionCookie(user.access_token);
+  await createMemberSession(user.id, {
+    ip: getClientIp(request),
+    userAgent: request.headers.get("user-agent") ?? "",
+  });
+
   const target = user.card_issued_at ? "/profile" : "/";
   return NextResponse.redirect(`${origin}${target}`);
 }

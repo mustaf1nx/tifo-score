@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
-import { isAdminAuthenticated } from "@/lib/auth";
+import { getCurrentAdmin } from "@/lib/auth";
 
 export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  if (!(await isAdminAuthenticated())) {
+  const admin = await getCurrentAdmin();
+  if (!admin) {
     return NextResponse.json({ error: "Нет прав администратора" }, { status: 403 });
   }
 
@@ -23,9 +24,9 @@ export async function POST(
   if (status === "issued") {
     await query(
       `UPDATE gift_redemptions
-       SET status = 'issued', issued_at = NOW(), issued_by = 'admin', note = $1
-       WHERE id = $2`,
-      [note, redemptionId]
+       SET status = 'issued', issued_at = NOW(), issued_by = $1, note = $2
+       WHERE id = $3`,
+      [admin.username, note, redemptionId]
     );
   } else {
     await query(

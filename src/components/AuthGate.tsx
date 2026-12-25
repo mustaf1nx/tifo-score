@@ -1,7 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRight, CheckCircle2, CreditCard, Phone, ShieldCheck, User } from "lucide-react";
+import {
+  ArrowRight,
+  CheckCircle2,
+  CreditCard,
+  Eye,
+  EyeOff,
+  Lock,
+  Phone,
+  ShieldCheck,
+  User,
+} from "lucide-react";
 
 interface AuthGateProps {
   step: "auth" | "issue_card";
@@ -19,6 +29,9 @@ export function AuthGate({
   const [mode, setMode] = useState<"register" | "login">("register");
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [consent, setConsent] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(initialError ?? null);
 
@@ -30,7 +43,7 @@ export function AuthGate({
       const res = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode, fullName, phone }),
+        body: JSON.stringify({ mode, fullName, phone, password, consent }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -83,7 +96,6 @@ export function AuthGate({
             </p>
           </div>
 
-          {/* Preview Card */}
           <div className="relative overflow-hidden rounded-3xl border border-white/15 bg-gradient-to-br from-[#da291c] via-[#7c130c] to-[#12141a] p-6 shadow-2xl shadow-red-950/50">
             <div className="flex items-center justify-between">
               <span className="text-xs font-extrabold uppercase tracking-widest text-white/80">
@@ -136,30 +148,20 @@ export function AuthGate({
   return (
     <div className="min-h-dvh bg-[#0a0b0e] text-white flex flex-col justify-between px-5 py-8">
       <div className="mx-auto w-full max-w-md my-auto space-y-6">
-        {/* Hero */}
         <div className="space-y-3 text-center">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#da291c] to-[#87120a] text-xl font-black tracking-tighter shadow-xl shadow-red-950/50">
             TS
           </div>
           <div>
-            <h1 className="text-2xl font-extrabold tracking-tight">
-              Tifo Score
-            </h1>
+            <h1 className="text-2xl font-extrabold tracking-tight">Tifo Score</h1>
             <p className="mt-1.5 text-sm text-zinc-400">
-              Карта болельщика с QR, баллы за просмотры матчей, прогнозы и рейтинг
-              сообщества.
+              Карта болельщика с QR, баллы за просмотры матчей, прогнозы, квизы и
+              рейтинг сообщества.
             </p>
-          </div>
-          <div className="inline-flex items-center gap-2 rounded-full border border-red-500/30 bg-red-500/10 px-3.5 py-1.5 text-xs font-semibold text-red-300">
-            <span>27 дек · 21:30</span>
-            <span className="h-1 w-1 rounded-full bg-red-400" />
-            <span>МЮ — Ноттингем Форест</span>
           </div>
         </div>
 
-        {/* Auth Card */}
         <div className="rounded-3xl border border-white/10 bg-[#13161d] p-5 shadow-2xl">
-          {/* Tabs */}
           <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-[#0b0d12] p-1 mb-5">
             <button
               type="button"
@@ -173,7 +175,7 @@ export function AuthGate({
                   : "text-zinc-400 hover:text-zinc-200"
               }`}
             >
-              Новый участник
+              Регистрация
             </button>
             <button
               type="button"
@@ -187,29 +189,31 @@ export function AuthGate({
                   : "text-zinc-400 hover:text-zinc-200"
               }`}
             >
-              Уже зарегистрирован
+              Войти
             </button>
           </div>
 
           <form onSubmit={handleAuthSubmit} className="space-y-4">
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-zinc-300">
-                {mode === "register" ? "Имя и фамилия" : "Имя или фамилия (как при регистрации)"}
-              </label>
-              <div className="relative">
-                <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
-                <input
-                  type="text"
-                  required
-                  autoComplete="name"
-                  maxLength={80}
-                  placeholder="Например, Аскар Сериков"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  className="w-full rounded-xl border border-white/10 bg-[#0b0d12] py-3.5 pl-10 pr-4 text-sm text-white placeholder:text-zinc-500 focus:border-[#da291c] focus:outline-none"
-                />
+            {mode === "register" && (
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-zinc-300">
+                  Имя и фамилия
+                </label>
+                <div className="relative">
+                  <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+                  <input
+                    type="text"
+                    required
+                    autoComplete="name"
+                    maxLength={80}
+                    placeholder="Например, Аскар Сериков"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    className="w-full rounded-xl border border-white/10 bg-[#0b0d12] py-3.5 pl-10 pr-4 text-sm text-white placeholder:text-zinc-500 focus:border-[#da291c] focus:outline-none"
+                  />
+                </div>
               </div>
-            </div>
+            )}
 
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-zinc-300">
@@ -229,6 +233,56 @@ export function AuthGate({
                 />
               </div>
             </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-zinc-300">
+                Пароль
+              </label>
+              <div className="relative">
+                <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+                <input
+                  type={showPassword ? "text" : "password"}
+                  required
+                  autoComplete={mode === "register" ? "new-password" : "current-password"}
+                  minLength={mode === "register" ? 8 : 1}
+                  placeholder={
+                    mode === "register"
+                      ? "Минимум 8 символов (буквы и цифры)"
+                      : "Введите ваш пароль"
+                  }
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full rounded-xl border border-white/10 bg-[#0b0d12] py-3.5 pl-10 pr-11 text-sm text-white placeholder:text-zinc-500 focus:border-[#da291c] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-200"
+                  aria-label="Показать или скрыть пароль"
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {mode === "register" && (
+              <label className="flex items-start gap-2.5 text-[11px] leading-relaxed text-zinc-400 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={consent}
+                  onChange={(e) => setConsent(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-[#da291c]"
+                />
+                <span>
+                  Я согласен(на) на обработку имени и номера телефона для работы
+                  карты участника, рейтинга и бонусной программы клуба.
+                </span>
+              </label>
+            )}
 
             {error && (
               <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-3.5 py-2.5 text-xs leading-relaxed text-red-300">
@@ -253,8 +307,9 @@ export function AuthGate({
           </form>
 
           <p className="mt-4 text-center text-[11px] leading-relaxed text-zinc-500">
-            Регистрация занимает меньше 30 секунд. Для переноса кабинета на другой
-            телефон используйте вашу личную ссылку из раздела «Профиль».
+            {mode === "login"
+              ? "Забыли пароль? Попросите администратора клуба прислать одноразовую ссылку для сброса."
+              : "Пароли хранятся в зашифрованном виде (scrypt). Один номер телефона — один аккаунт."}
           </p>
         </div>
 

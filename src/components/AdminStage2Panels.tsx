@@ -705,6 +705,180 @@ export function AdminQuizzesPanel({
   );
 }
 
+export interface AdminAccount {
+  id: number;
+  username: string;
+  display_name: string;
+  role: "owner" | "scanner";
+  is_active: boolean;
+  created_at: string;
+  last_login_at: string | null;
+}
+
+export function AdminAccountsCard({
+  admins,
+  currentAdminId,
+  onReload,
+  onNotify,
+}: {
+  admins: AdminAccount[];
+  currentAdminId: number;
+  onReload: () => Promise<void>;
+  onNotify: (type: "ok" | "err", text: string) => void;
+}) {
+  const [form, setForm] = useState({
+    username: "",
+    displayName: "",
+    password: "",
+    role: "scanner" as "owner" | "scanner",
+  });
+
+  async function handleCreate(e: React.FormEvent) {
+    e.preventDefault();
+    const res = await fetch("/api/admin/admins", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(form),
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      onNotify("err", json.error || "Не удалось создать аккаунт");
+      return;
+    }
+    setForm({ username: "", displayName: "", password: "", role: "scanner" });
+    onNotify("ok", "Аккаунт сотрудника создан!");
+    await onReload();
+  }
+
+  async function handleToggle(id: number, isActive: boolean) {
+    const res = await fetch(`/api/admin/admins/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isActive }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      onNotify("err", json.error || "Ошибка");
+      return;
+    }
+    onNotify("ok", isActive ? "Аккаунт включён" : "Аккаунт отключён");
+    await onReload();
+  }
+
+  async function handleDelete(id: number, username: string) {
+    if (!window.confirm(`Удалить сотрудника «${username}»?`)) return;
+    const res = await fetch(`/api/admin/admins/${id}`, { method: "DELETE" });
+    if (res.ok) {
+      onNotify("ok", `Сотрудник «${username}» удалён`);
+      await onReload();
+    }
+  }
+
+  return (
+    <div className="rounded-3xl border border-sky-500/25 bg-[#13161d] p-5 space-y-4">
+      <div>
+        <h2 className="text-base font-extrabold text-white">
+          Сотрудники и роли ({admins.length})
+        </h2>
+        <p className="text-xs text-zinc-400">
+          Роль <b>Сканер</b> видит только QR-сканер и выдачу подарков на входе (без
+          телефонов, выручки и удаления участников).
+        </p>
+      </div>
+
+      <div className="divide-y divide-white/8">
+        {admins.map((a) => (
+          <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+            <div>
+              <div className="flex items-center gap-2 text-xs font-bold text-white">
+                <span>{a.display_name || a.username}</span>
+                <span className="font-mono text-zinc-400">@{a.username}</span>
+                <span
+                  className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                    a.role === "owner"
+                      ? "bg-amber-400/20 text-amber-300"
+                      : "bg-sky-500/20 text-sky-300"
+                  }`}
+                >
+                  {a.role === "owner" ? "Владелец" : "Сканер"}
+                </span>
+                {!a.is_active && (
+                  <span className="rounded bg-red-500/20 px-1.5 py-0.5 text-[10px] text-red-300">
+                    Отключён
+                  </span>
+                )}
+              </div>
+            </div>
+            {a.id !== currentAdminId && (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleToggle(a.id, !a.is_active)}
+                  className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-bold text-zinc-200"
+                >
+                  {a.is_active ? "Отключить" : "Включить"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDelete(a.id, a.username)}
+                  className="rounded-lg border border-red-500/30 bg-red-500/10 p-1.5 text-red-400"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+
+      <form onSubmit={handleCreate} className="rounded-2xl bg-[#0b0d12] p-3.5 space-y-2.5">
+        <div className="text-xs font-bold text-zinc-300">+ Добавить сотрудника</div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <input
+            required
+            placeholder="Логин (напр. door1)"
+            value={form.username}
+            onChange={(e) => setForm({ ...form, username: e.target.value })}
+            className="rounded-xl border border-white/10 bg-[#13161d] px-3 py-2 text-xs text-white"
+          />
+          <input
+            placeholder="Имя (напр. Дамир — вход)"
+            value={form.displayName}
+            onChange={(e) => setForm({ ...form, displayName: e.target.value })}
+            className="rounded-xl border border-white/10 bg-[#13161d] px-3 py-2 text-xs text-white"
+          />
+          <input
+            required
+            type="password"
+            minLength={8}
+            placeholder="Пароль (от 8 символов, буквы и цифры)"
+            value={form.password}
+            onChange={(e) => setForm({ ...form, password: e.target.value })}
+            className="rounded-xl border border-white/10 bg-[#13161d] px-3 py-2 text-xs text-white"
+          />
+          <select
+            value={form.role}
+            onChange={(e) =>
+              setForm({ ...form, role: e.target.value as "owner" | "scanner" })
+            }
+            className="rounded-xl border border-white/10 bg-[#13161d] px-3 py-2 text-xs text-white"
+          >
+            <option value="scanner">Сканер (только вход и подарки)</option>
+            <option value="owner">Владелец (полный доступ)</option>
+          </select>
+        </div>
+        <button
+          type="submit"
+          className="inline-flex items-center gap-1 rounded-xl bg-[#da291c] px-4 py-2 text-xs font-bold text-white"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          Создать аккаунт
+        </button>
+      </form>
+    </div>
+  );
+}
+
 export function AdminBirthdaysCard({
   birthdays,
 }: {
