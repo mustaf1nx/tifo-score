@@ -228,6 +228,8 @@
   height: 40px;
   flex-shrink: 0;
 }
+.rsvp-confirm .ts-panel-top {margin-bottom:14px}
+.rsvp-confirm h2 {font-size:clamp(23px,6.7vw,30px);letter-spacing:-.6px;text-wrap:balance}
 .ts-panel .ts-muted {
   color: #54535b;
 }

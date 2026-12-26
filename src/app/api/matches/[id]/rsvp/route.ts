@@ -3,7 +3,7 @@ import { query, queryOne } from "@/lib/db";
 import { getCurrentMember } from "@/lib/auth";
 
 export async function POST(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   const member = await getCurrentMember();
@@ -25,21 +25,21 @@ export async function POST(
     return NextResponse.json({ error: "Матч не найден" }, { status: 404 });
   }
 
-  const existing = await queryOne<{ id: number }>(
-    `SELECT id FROM match_rsvps WHERE user_id = $1 AND match_id = $2`,
-    [member.id, matchId]
-  );
-
-  let going = false;
-  if (existing) {
-    await query(`DELETE FROM match_rsvps WHERE id = $1`, [existing.id]);
-    going = false;
+  const intent = new URL(request.url).searchParams.get("going");
+  if (intent !== null && intent !== "true" && intent !== "false") {
+    return NextResponse.json({ error: "Некорректный статус участия" }, { status: 400 });
+  }
+  // Older clients send no intent. New clients can safely retry the same action.
+  const going = intent === null
+    ? !(await queryOne("SELECT id FROM match_rsvps WHERE user_id=$1 AND match_id=$2", [member.id, matchId]))
+    : intent === "true";
+  if (!going) {
+    await query("DELETE FROM match_rsvps WHERE user_id=$1 AND match_id=$2", [member.id, matchId]);
   } else {
     await query(
       `INSERT INTO match_rsvps (user_id, match_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
       [member.id, matchId]
     );
-    going = true;
   }
 
   const cntRow = await queryOne<{ cnt: number }>(
