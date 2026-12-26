@@ -337,7 +337,7 @@
   background:
     linear-gradient(90deg, #09090bec, #0a090962 58%, transparent),
     linear-gradient(0deg, #171719, transparent 60%),
-    url("/stands.webp") center 60% / cover;
+    var(--match-photo, url("/stands.webp")) center 60% / cover;
 }
 .ops-meta > span,
 .ops-location {
@@ -744,3 +744,15 @@
     grid-row: 1;
   }
 }
+
+.visual-settings {background:#ffffff08;border:1px solid #ffffff12;border-radius:16px;padding:0 12px;}
+.visual-settings summary {cursor:pointer;color:#fff3e8;font-size:14px;font-weight:700;padding:14px 0;}
+.visual-settings summary::marker {color:#ff6020}
+.visual-settings p {font-size:12px;color:#b9b9bf;margin:10px 0;line-height:1.5}
+.visual-settings .reward-preview[data-background=true] {width:min(32vw,136px);height:auto;aspect-ratio:16/9;grid-template:100% / 100%}
+.visual-settings .reward-editor>div {min-width:0}
+.club-assets {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:16px}
+.club-admin-heading,.club-admin-heading>div {display:grid;align-items:center;gap:10px;grid-template-columns:minmax(0,1fr) auto;overflow-wrap:anywhere}
+.club-admin-heading {padding:14px 0}
+.club-admin-heading>div {grid-template-columns:36px minmax(0,1fr)}
+.club-assets strong {font-size:13px;display:block;margin:6px 0}

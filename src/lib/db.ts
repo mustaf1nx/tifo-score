@@ -200,6 +200,17 @@ async function initSchemaAndSeed(pool: Pool): Promise<void> {
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
 
+      CREATE TABLE IF NOT EXISTS club_visuals (
+        version UUID PRIMARY KEY,
+        kind TEXT NOT NULL,
+        club_id INTEGER REFERENCES clubs(id) ON DELETE CASCADE,
+        match_id INTEGER UNIQUE REFERENCES matches(id) ON DELETE CASCADE,
+        webp_base64 TEXT NOT NULL,
+        UNIQUE(kind, club_id),
+        CHECK ((kind IN ('club','club-bg') AND club_id IS NOT NULL AND match_id IS NULL)
+          OR (kind='match-bg' AND match_id IS NOT NULL AND club_id IS NULL))
+      );
+
       CREATE TABLE IF NOT EXISTS reward_images (
         gift_id INTEGER UNIQUE REFERENCES gifts(id) ON DELETE CASCADE,
         partner_key TEXT UNIQUE,

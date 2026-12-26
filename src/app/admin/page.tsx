@@ -1,5 +1,7 @@
 "use client";
 
+import { matchTheme } from "@/lib/clubTheme";
+import { RewardImageControl } from "@/components/RewardImageControl";
 import { useCallback, useEffect, useState } from "react";
 import "./admin.css";
 import Link from "next/link";
@@ -70,6 +72,7 @@ interface AdminOverview {
     pendingPaymentsCount: number;
     totalRevenueKzt: number;
   };
+  visuals: Record<string,string>;
   clubs: AdminClub[];
   matches: Array<{
     id: number;
@@ -1017,7 +1020,7 @@ export default function AdminPage() {
               </div>
             ) : (
               <section className="ops-match">
-                <div className="ops-game">
+                <div className="ops-game" style={activeMatch && matchTheme(data.visuals, activeMatch.id, activeMatch.club_id)}>
                   <div className="ops-meta">
                     {activeMatch && <span><CalendarDays size={15}/>{formatTs(activeMatch.kickoff_at)} · Алматы</span>}
                     <label className="ops-menu">Выбрать матч <ChevronDown size={15}/>
@@ -1310,6 +1313,10 @@ export default function AdminPage() {
               </form>
             )}
 
+            <details className="visual-settings">
+              <summary>Клубы · Логотипы и фоны</summary>
+              <AdminClubsCard clubs={data.clubs} visuals={data.visuals} onReload={loadOverview} onNotify={notify} />
+            </details>
             {data.matches.map((m) => {
               const inp = scoreInputs[m.id] ?? { home: "", away: "" };
               return (
@@ -1370,6 +1377,12 @@ export default function AdminPage() {
                     </div>
                   </div>
 
+                  <details className="visual-settings">
+                    <summary>Фон матча · {data.visuals["match-bg-"+m.id] ? "Свой" : data.visuals["club-bg-"+m.club_id] ? "От клуба" : "Стандартный"}</summary>
+                    <RewardImageControl kind="match-bg" id={m.id} name={m.home_team+" — "+m.away_team}
+                      url={data.visuals["match-bg-"+m.id]} fallback={data.visuals["club-bg-"+m.club_id] || "/stands.webp"} onSaved={loadOverview} />
+                    <p>Только для этой игры. JPG, PNG или WebP до 10 МБ · 16:9</p>
+                  </details>
                   {/* Final Score Input */}
                   <div className="rounded-2xl border border-white/8 bg-[#0b0d12] p-3.5 space-y-3">
                     <div className="text-xs font-bold text-zinc-300">
@@ -1479,11 +1492,7 @@ export default function AdminPage() {
               );
             })}
 
-            <AdminClubsCard
-              clubs={data.clubs}
-              onReload={loadOverview}
-              onNotify={notify}
-            />
+
           </div>
         )}
 

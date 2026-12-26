@@ -4,7 +4,7 @@ export async function GET(_req: Request, context: { params: Promise<{ version: s
   if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(version))
     return new Response(null, { status: 404 });
   const row = await queryOne<{ webp_base64: string }>(
-    "SELECT webp_base64 FROM reward_images WHERE version=$1",
+    "SELECT webp_base64 FROM reward_images WHERE version=$1 UNION ALL SELECT webp_base64 FROM club_visuals WHERE version=$1",
     [version],
   );
   if (!row) return new Response(null, { status: 404 });

@@ -1,3 +1,4 @@
+import { clubVisuals } from "@/lib/rewardImages";
 import { NextResponse } from "next/server";
 import { queryAll } from "@/lib/db";
 import {
@@ -147,6 +148,7 @@ export async function GET() {
         totalRevenueKzt: 0,
       },
       clubs: [],
+      visuals: await clubVisuals(matchesRaw),
       matches: matchesRaw.map((m) => ({
         ...m,
         kickoff_at: new Date(m.kickoff_at).toISOString(),
@@ -610,6 +612,7 @@ export async function GET() {
     })),
     stats,
     clubs,
+    visuals: await clubVisuals(matches),
     matches,
     users,
     recentCheckins: recentCheckins.map((c) => ({

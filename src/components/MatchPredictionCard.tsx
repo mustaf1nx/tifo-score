@@ -1,5 +1,6 @@
 "use client";
 
+import { matchTheme } from "@/lib/clubTheme";
 import { useEffect, useState } from "react";
 import { Lock, MapPin, Minus, Plus, Sparkles } from "lucide-react";
 
@@ -41,6 +42,7 @@ export interface MatchItem {
 }
 
 interface MatchPredictionCardProps {
+  visuals: Record<string,string>;
   featured: boolean;
   match: MatchItem;
   pointsAttendance: number;
@@ -75,6 +77,7 @@ function formatCountdown(iso: string, nowMs: number): string | null {
 }
 
 export function MatchPredictionCard({
+  visuals,
   featured,
   match,
   pointsAttendance,
@@ -186,9 +189,9 @@ export function MatchPredictionCard({
   );
   return (
     <div className="overflow-hidden rounded-3xl border border-white/10 bg-[#17171a] shadow-xl [overflow-wrap:anywhere]">
-      <div className="match-hero">
+      <div className="match-hero" style={matchTheme(visuals,match.id,match.clubId)}>
         <div className="flex flex-wrap justify-between gap-1 text-xs font-bold">
-          <span>{match.clubName} · {match.tournament}</span>
+          <span>{visuals["club-"+match.clubId] && <img className="club-mark" alt="" src={visuals["club-"+match.clubId]}/>}{match.clubName} · {match.tournament}</span>
           <span className="text-orange-300">{heading}</span>
         </div>
         {live || finished ? (

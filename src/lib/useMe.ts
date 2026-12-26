@@ -35,6 +35,7 @@ export interface LedgerItem {
 }
 
 export interface MeData {
+  visuals: Record<string,string>;
   authenticated: true;
   user: {
     id: number;

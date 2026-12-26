@@ -37,7 +37,7 @@ body {
 .match-hero {
   padding: 20px 16px;
   background: linear-gradient(transparent 50%, #17171a),
-    linear-gradient(90deg, #000e, #0004), url('/stands.webp') center / cover;
+    linear-gradient(90deg, #000e, #0007), var(--match-photo, url('/stands.webp')) center / cover;
   text-shadow: 0 1px 5px black;
 }
 .match-action {
@@ -51,3 +51,7 @@ body {
   font-weight: 800;
 }
 .match-action[aria-pressed=true] { background: #f4f0e8; }
+
+.club-mark {width:36px;height:36px;object-fit:contain;padding:3px;background:#faf8f3;border-radius:11px;flex:none}
+.match-hero .club-mark {display:inline-block;vertical-align:middle;margin-right:7px;width:25px;height:25px;border-radius:8px}
+.ts-pass .club-mark {justify-self:end;grid-column:2;grid-row:1}

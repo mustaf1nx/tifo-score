@@ -143,6 +143,7 @@ function HomeContent() {
                 {shown.map((m, index) => (
                   <div key={m.id}>
                   <MatchPredictionCard
+                    visuals={data.visuals}
                     featured={index === 0}
                     match={m}
                     pointsAttendance={data.settings.points_attendance}
@@ -197,7 +198,7 @@ function HomeContent() {
                           background: `linear-gradient(135deg, ${club.accentColor}, #141720)`,
                         }}
                       >
-                        {club.badgeText}
+                        {data.visuals["club-"+club.id] ? <img className="club-mark" alt="" src={data.visuals["club-"+club.id]}/> : club.badgeText}
                       </div>
                       <div className="min-w-0">
                         <div className="[overflow-wrap:anywhere] text-sm font-extrabold text-white">

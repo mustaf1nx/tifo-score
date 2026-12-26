@@ -4,7 +4,8 @@ import { ImagePlus, Upload, Check, X } from "lucide-react";
 import { notifyImages } from "@/lib/useRewardImages";
 
 type Props = {
-  kind: "gift" | "partner";
+  kind: import("@/lib/rewardImages").ImageKind;
+  fallback?: string;
   name: string;
   id?: number;
   url?: string;
@@ -12,14 +13,24 @@ type Props = {
   onChoose?: (file: File | null) => void;
   disabled?: boolean;
 };
-export function RewardImageControl({ kind, name, id, url, onSaved, onChoose, disabled }: Props) {
+export function RewardImageControl({
+  kind,
+  name,
+  id,
+  url,
+  fallback,
+  onSaved,
+  onChoose,
+  disabled,
+}: Props) {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  const logo = kind === "partner";
-  const label = logo ? "Логотип" : "Фото";
+  const logo = kind === "partner" || kind === "club";
+  const background = kind.endsWith("-bg");
+  const label = logo ? "Логотип" : background ? "Фон" : "Фото";
   useEffect(() => {
     if (!file) {
       setPreview("");
@@ -47,9 +58,13 @@ export function RewardImageControl({ kind, name, id, url, onSaved, onChoose, dis
     if (
       !file &&
       !confirm(
-        logo
-          ? "Убрать логотип со всех предложений этого партнёра?"
-          : "Убрать фото и вернуть стандартное оформление?",
+        kind === "club"
+          ? "Убрать логотип клуба?"
+          : background
+            ? "Убрать этот фон и вернуть исходное оформление?"
+            : logo
+              ? "Убрать логотип со всех предложений этого партнёра?"
+              : "Убрать фото и вернуть стандартное оформление?",
       )
     )
       return;
@@ -76,7 +91,7 @@ export function RewardImageControl({ kind, name, id, url, onSaved, onChoose, dis
     }
   }
   const busy = disabled || saving;
-  const source = preview || url;
+  const source = preview || url || fallback;
   return (
     <div className="reward-editor">
       <input
@@ -93,6 +108,7 @@ export function RewardImageControl({ kind, name, id, url, onSaved, onChoose, dis
       />
       <button
         className="reward-preview"
+        data-background={background}
         data-logo={logo && !!source}
         type="button"
         disabled={busy}
@@ -102,6 +118,7 @@ export function RewardImageControl({ kind, name, id, url, onSaved, onChoose, dis
         {source ? (
           <img
             src={source}
+            loading={file ? "eager" : "lazy"}
             alt={label + " · " + name}
             onError={() => {
               if (file) {
@@ -118,7 +135,13 @@ export function RewardImageControl({ kind, name, id, url, onSaved, onChoose, dis
         <div className="reward-tools">
           <button type="button" disabled={busy} onClick={() => input.current?.click()}>
             <Upload size={14} />
-            {source ? "Заменить" : logo ? "Загрузить логотип" : "Загрузить фото"}
+            {file || url
+              ? "Заменить"
+              : background
+                ? "Загрузить фон"
+                : logo
+                  ? "Загрузить логотип"
+                  : "Загрузить фото"}
           </button>
           {file && id && (
             <button type="button" className="publish" onClick={save} disabled={busy}>

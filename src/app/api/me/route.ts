@@ -1,3 +1,4 @@
+import { clubVisuals } from "@/lib/rewardImages";
 import { NextResponse } from "next/server";
 import { query, queryAll, queryOne } from "@/lib/db";
 import {
@@ -336,6 +337,7 @@ export async function GET() {
       memberCount: Number(c.member_count) || 0,
       joined: Boolean(c.joined),
     })),
+    visuals: await clubVisuals(matches),
     matches,
     ledger: ledger.map((l) => ({
       ...l,

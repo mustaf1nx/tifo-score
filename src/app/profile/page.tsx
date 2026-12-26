@@ -340,6 +340,7 @@ export default function ProfilePage() {
         aria-label="Открыть карту с QR"
       >
         <span className="ts-logo" />
+        {club && data.visuals["club-"+club.id] && <img className="club-mark" alt="" src={data.visuals["club-"+club.id]}/>}
         <span className="ts-owner">
           <span>{club?.name ?? "Карта болельщика"}</span>
           <b>{data.user.fullName}</b>

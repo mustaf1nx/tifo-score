@@ -1284,10 +1284,12 @@ export function AdminVipPaymentsCard({
 }
 
 export function AdminClubsCard({
+  visuals,
   clubs,
   onReload,
   onNotify,
 }: {
+  visuals: Record<string,string>;
   clubs: AdminClub[];
   onReload: () => Promise<void>;
   onNotify: (type: "ok" | "err", text: string) => void;
@@ -1330,13 +1332,14 @@ export function AdminClubsCard({
       </h3>
       <div className="divide-y divide-white/8">
         {clubs.map((c) => (
-          <div key={c.id} className="flex items-center justify-between gap-3 py-2.5">
-            <div className="flex items-center gap-2.5">
+          <div key={c.id} className="pb-4">
+          <div className="club-admin-heading">
+            <div>
               <div
                 className="flex h-9 w-9 items-center justify-center rounded-xl text-[11px] font-black text-white"
                 style={{ backgroundColor: c.accent_color }}
               >
-                {c.badge_text}
+                {visuals["club-"+c.id] ? <img className="club-mark" alt="" src={visuals["club-"+c.id]}/> : c.badge_text}
               </div>
               <div>
                 <div className="text-xs font-bold text-white">{c.name}</div>
@@ -1354,6 +1357,14 @@ export function AdminClubsCard({
             >
               <Trash2 className="h-3.5 w-3.5" />
             </button>
+          </div>
+          <div className="club-assets">
+            <div><strong>Логотип</strong>
+            <RewardImageControl kind="club" name={c.name} id={c.id} url={visuals["club-"+c.id]} onSaved={onReload}/></div>
+            <div><strong>Фон матчей клуба</strong>
+            <RewardImageControl kind="club-bg" name={c.name} id={c.id} url={visuals["club-bg-"+c.id]} fallback="/stands.webp" onSaved={onReload}/></div>
+          </div>
+          <p>JPG, PNG или WebP до 10 МБ. Фон лучше в формате 16:9, главный объект справа.</p>
           </div>
         ))}
       </div>
