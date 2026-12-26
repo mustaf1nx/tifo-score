@@ -24,6 +24,7 @@ export async function GET() {
       "gifts",
       "gift_redemptions",
       "partner_bonuses",
+      "reward_images",
       "quizzes",
       "quiz_questions",
       "quiz_submissions",

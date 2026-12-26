@@ -1,5 +1,7 @@
 "use client";
 
+import { RewardImageControl } from "@/components/RewardImageControl";
+import { useRewardImages, notifyImages } from "@/lib/useRewardImages";
 import { useState } from "react";
 import { Cake, CheckCircle2, Crown, Gift, HelpCircle, Plus, Tag, Trash2 } from "lucide-react";
 
@@ -103,6 +105,36 @@ export function AdminRewardsPanel({
   partners: AdminPartner[];
   onReload: () => Promise<void>;
 }) {
+  const { images, reload } = useRewardImages();
+  const [giftFile, setGiftFile] = useState<File | null>(null);
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [saving, setSaving] = useState("");
+  const [failure, setFailure] = useState({ kind: "", message: "" });
+  const [reset, setReset] = useState({ gift: 0, partner: 0 });
+  async function create(kind: "gift" | "partner", item: object, file: File | null) {
+    if (saving) return false;
+    setSaving(kind);
+    setFailure({ kind: "", message: "" });
+    try {
+      const form = new FormData();
+      form.set("item", JSON.stringify(item));
+      if (file) form.set("image", file);
+      const response = await fetch("/api/admin/" + kind + "s", { method: "POST", body: form });
+      if (!response.ok) {
+        setFailure({ kind, message: (await response.json()).error || "Не удалось сохранить" });
+        return false;
+      }
+      setReset((prev) => ({ ...prev, [kind]: prev[kind] + 1 }));
+      notifyImages();
+      await reload().catch(() => {});
+      return true;
+    } catch {
+      setFailure({ kind, message: "Проверьте соединение и обновите страницу" });
+      return false;
+    } finally {
+      setSaving("");
+    }
+  }
   const [newGift, setNewGift] = useState({
     title: "",
     description: "",
@@ -132,16 +164,8 @@ export function AdminRewardsPanel({
 
   async function handleAddGift(e: React.FormEvent) {
     e.preventDefault();
-    const res = await fetch("/api/admin/gifts", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...newGift,
-        pointsRequired: Number(newGift.pointsRequired),
-        stockQty: newGift.stockQty === "" ? null : Number(newGift.stockQty),
-      }),
-    });
-    if (res.ok) {
+    if (await create("gift", newGift, giftFile)) {
+      setGiftFile(null);
       setNewGift({
         title: "",
         description: "",
@@ -162,12 +186,8 @@ export function AdminRewardsPanel({
 
   async function handleAddPartner(e: React.FormEvent) {
     e.preventDefault();
-    const res = await fetch("/api/admin/partners", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(newPartner),
-    });
-    if (res.ok) {
+    if (await create("partner", newPartner, logoFile)) {
+      setLogoFile(null);
       setNewPartner({
         partnerName: "",
         category: "Бар / Еда",
@@ -193,28 +213,21 @@ export function AdminRewardsPanel({
       <div className="rounded-3xl border border-amber-400/25 bg-[#13161d] p-4 space-y-3">
         <h2 className="flex items-center gap-2 text-base font-extrabold text-white">
           <Gift className="h-4 w-4 text-amber-400" />
-          Выдача подарков ({redemptions.filter((r) => r.status === "requested").length}{" "}
-          ожидают)
+          Выдача подарков ({redemptions.filter((r) => r.status === "requested").length} ожидают)
         </h2>
 
         {redemptions.length === 0 ? (
-          <div className="py-5 text-center text-xs text-zinc-500">
-            Пока нет заявок на подарки.
-          </div>
+          <div className="py-5 text-center text-xs text-zinc-500">Пока нет заявок на подарки.</div>
         ) : (
           <div className="divide-y divide-white/8">
             {redemptions.map((r) => (
-              <div
-                key={r.id}
-                className="flex flex-wrap items-center justify-between gap-3 py-3"
-              >
+              <div key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <div>
                   <div className="text-xs font-bold text-white">
                     {r.gift_emoji} {r.gift_title} ({r.points_required} б.)
                   </div>
                   <div className="text-[11px] text-zinc-400 mt-0.5">
-                    {r.full_name} {r.card_code ? `(${r.card_code})` : ""} ·{" "}
-                    {r.phoneDisplay}
+                    {r.full_name} {r.card_code ? `(${r.card_code})` : ""} · {r.phoneDisplay}
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
@@ -254,10 +267,11 @@ export function AdminRewardsPanel({
 
       {/* Gift Ladder Management */}
       <div className="rounded-3xl border border-white/10 bg-[#13161d] p-4 space-y-4">
-        <h3 className="text-sm font-extrabold text-white">Лестница подарков</h3>
+        <h3 className="text-sm font-extrabold text-white">Подарки</h3>
+        <p className="text-xs text-zinc-400">Фото обрезается до квадрата. JPG, PNG или WebP до 10 МБ.</p>
         <div className="divide-y divide-white/8">
           {gifts.map((g) => (
-            <div key={g.id} className="flex items-center justify-between gap-3 py-2.5">
+            <div key={g.id} className="reward-line">
               <div>
                 <div className="text-xs font-bold text-white">
                   {g.image_emoji} {g.title} ·{" "}
@@ -277,17 +291,37 @@ export function AdminRewardsPanel({
               </div>
               <button
                 type="button"
+                aria-label={"Удалить запись · " + g.title}
                 onClick={() => handleDeleteGift(g.id)}
                 className="rounded-lg border border-red-500/30 bg-red-500/10 p-1.5 text-red-400"
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
+              <RewardImageControl
+                kind="gift"
+                name={g.title}
+                id={g.id}
+                url={images["gift-" + g.id]}
+                onSaved={reload}
+              />
             </div>
           ))}
         </div>
 
         <form onSubmit={handleAddGift} className="rounded-2xl bg-[#0b0d12] p-3.5 space-y-2.5">
           <div className="text-xs font-bold text-zinc-300">+ Добавить ступень подарка</div>
+          <RewardImageControl
+            kind="gift"
+            name="Новая запись"
+            key={reset.gift}
+            onChoose={setGiftFile}
+            disabled={!!saving}
+          />
+          {failure.kind === "gift" && (
+            <p className="text-red-300 text-sm" role="alert">
+              {failure.message}
+            </p>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
             <input
               required
@@ -302,9 +336,7 @@ export function AdminRewardsPanel({
               min={0}
               placeholder="Порог баллов"
               value={newGift.pointsRequired}
-              onChange={(e) =>
-                setNewGift({ ...newGift, pointsRequired: e.target.value })
-              }
+              onChange={(e) => setNewGift({ ...newGift, pointsRequired: e.target.value })}
               className="rounded-xl border border-white/10 bg-[#13161d] px-3 py-2 text-xs text-white"
             />
             <input
@@ -333,14 +365,13 @@ export function AdminRewardsPanel({
               <input
                 type="checkbox"
                 checked={newGift.requiresVip}
-                onChange={(e) =>
-                  setNewGift({ ...newGift, requiresVip: e.target.checked })
-                }
+                onChange={(e) => setNewGift({ ...newGift, requiresVip: e.target.checked })}
                 className="accent-amber-400"
               />
               Только для VIP-подписчиков
             </label>
             <button
+              disabled={!!saving}
               type="submit"
               className="inline-flex items-center gap-1 rounded-xl bg-[#da291c] px-4 py-2 text-xs font-bold text-white"
             >
@@ -359,8 +390,11 @@ export function AdminRewardsPanel({
         </h3>
 
         <div className="divide-y divide-white/8">
+          <p className="text-xs text-zinc-400 pb-3">
+            Логотип общий для всех акций с одинаковым названием партнёра.
+          </p>
           {partners.map((p) => (
-            <div key={p.id} className="flex items-center justify-between gap-3 py-2.5">
+            <div key={p.id} className="reward-line">
               <div>
                 <div className="text-xs font-bold text-white">
                   {p.partner_name} · <span className="text-amber-300">{p.title}</span>
@@ -372,25 +406,43 @@ export function AdminRewardsPanel({
               </div>
               <button
                 type="button"
+                aria-label={"Удалить запись · " + p.partner_name}
                 onClick={() => handleDeletePartner(p.id)}
                 className="rounded-lg border border-red-500/30 bg-red-500/10 p-1.5 text-red-400"
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
+              <RewardImageControl
+                kind="partner"
+                name={p.partner_name}
+                id={p.id}
+                url={images["partner-" + p.id]}
+                onSaved={reload}
+              />
             </div>
           ))}
         </div>
 
         <form onSubmit={handleAddPartner} className="rounded-2xl bg-[#0b0d12] p-3.5 space-y-2.5">
           <div className="text-xs font-bold text-zinc-300">+ Добавить бонус партнёра</div>
+          <RewardImageControl
+            kind="partner"
+            name="Новая запись"
+            key={reset.partner}
+            onChoose={setLogoFile}
+            disabled={!!saving}
+          />
+          {failure.kind === "partner" && (
+            <p className="text-red-300 text-sm" role="alert">
+              {failure.message}
+            </p>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <input
               required
               placeholder="Партнёр (например, Pub Almaty)"
               value={newPartner.partnerName}
-              onChange={(e) =>
-                setNewPartner({ ...newPartner, partnerName: e.target.value })
-              }
+              onChange={(e) => setNewPartner({ ...newPartner, partnerName: e.target.value })}
               className="rounded-xl border border-white/10 bg-[#13161d] px-3 py-2 text-xs text-white"
             />
             <input
@@ -403,26 +455,20 @@ export function AdminRewardsPanel({
             <input
               placeholder="Промокод (например, TIFO15)"
               value={newPartner.promoCode}
-              onChange={(e) =>
-                setNewPartner({ ...newPartner, promoCode: e.target.value })
-              }
+              onChange={(e) => setNewPartner({ ...newPartner, promoCode: e.target.value })}
               className="rounded-xl border border-white/10 bg-[#13161d] px-3 py-2 text-xs text-white"
             />
             <input
               placeholder="Категория / Адрес"
               value={newPartner.location}
-              onChange={(e) =>
-                setNewPartner({ ...newPartner, location: e.target.value })
-              }
+              onChange={(e) => setNewPartner({ ...newPartner, location: e.target.value })}
               className="rounded-xl border border-white/10 bg-[#13161d] px-3 py-2 text-xs text-white"
             />
           </div>
           <input
             placeholder="Условия получения бонуса"
             value={newPartner.description}
-            onChange={(e) =>
-              setNewPartner({ ...newPartner, description: e.target.value })
-            }
+            onChange={(e) => setNewPartner({ ...newPartner, description: e.target.value })}
             className="w-full rounded-xl border border-white/10 bg-[#13161d] px-3 py-2 text-xs text-white"
           />
           <div className="flex items-center justify-between">
@@ -430,14 +476,13 @@ export function AdminRewardsPanel({
               <input
                 type="checkbox"
                 checked={newPartner.requiresVip}
-                onChange={(e) =>
-                  setNewPartner({ ...newPartner, requiresVip: e.target.checked })
-                }
+                onChange={(e) => setNewPartner({ ...newPartner, requiresVip: e.target.checked })}
                 className="accent-amber-400"
               />
               Только для VIP
             </label>
             <button
+              disabled={!!saving}
               type="submit"
               className="inline-flex items-center gap-1 rounded-xl bg-[#da291c] px-4 py-2 text-xs font-bold text-white"
             >

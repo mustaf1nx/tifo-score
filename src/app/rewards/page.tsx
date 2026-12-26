@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRewardImages } from "@/lib/useRewardImages";
 import Link from "next/link";
 import { ChevronRight, Lock, Copy, Gift, Shirt, Sticker, CupSoda } from "lucide-react";
 import { Coins, Panel, Progress } from "@/components/FanUI";
@@ -42,6 +43,9 @@ export default function RewardsPage() {
   const [giftId, setGiftId] = useState<number | null>(null);
   const [offerId, setOfferId] = useState<number | null>(null);
   const { data, loading, refresh } = useMe();
+  const { images } = useRewardImages(!!data?.user.cardIssuedAt, () =>
+    loadRewards().catch(() => setNotice("Не удалось обновить каталог")),
+  );
   const [tab, setTab] = useState<"gifts" | "partners">("gifts");
   const [gifts, setGifts] = useState<GiftItem[]>([]);
   const [bonuses, setBonuses] = useState<PartnerBonusItem[]>([]);
@@ -159,12 +163,13 @@ export default function RewardsPage() {
                   : /стикер/i.test(g.title)
                     ? Sticker
                     : Gift;
+              const photo = images["gift-" + g.id] || (image ? "/" + image + ".webp" : null);
               const art = (
                 <span
                   className="ts-art"
-                  style={image ? { backgroundImage: "url(/" + image + ".webp)" } : undefined}
+                  style={photo ? { backgroundImage: "url(" + photo + ")" } : undefined}
                 >
-                  {!image && <SymbolIcon size={52} strokeWidth={1.5} color="#ff8748" />}
+                  {!photo && <SymbolIcon size={52} strokeWidth={1.5} color="#ff8748" />}
                   {!g.canClaim && !g.redemption && (
                     <span>
                       <Lock size={25} />
@@ -229,11 +234,15 @@ export default function RewardsPage() {
             <div key={b.id}>
               <button className="ts-row" onClick={() => setOfferId(b.id)}>
                 <span className="ts-mark">
-                  {b.partnerName
-                    .split(/\s+/)
-                    .map((word) => word[0])
-                    .join("")
-                    .slice(0, 2)}
+                  {images["partner-" + b.id] ? (
+                    <img className="partner-logo" src={images["partner-" + b.id]} alt="" />
+                  ) : (
+                    b.partnerName
+                      .split(/\s+/)
+                      .map((word) => word[0])
+                      .join("")
+                      .slice(0, 2)
+                  )}
                 </span>
                 <span className="grow">
                   <b>{b.partnerName}</b>
@@ -243,6 +252,13 @@ export default function RewardsPage() {
               </button>
               {offerId === b.id && (
                 <Panel title={b.partnerName} close={() => setOfferId(null)}>
+                  {images["partner-" + b.id] && (
+                    <img
+                      src={images["partner-" + b.id]}
+                      alt={b.partnerName}
+                      className="mx-auto h-20 w-40 object-contain"
+                    />
+                  )}
                   <h3 className="text-xl font-bold">{b.title}</h3>
                   <p>{b.description}</p>
                   {b.location && (
