@@ -1,5 +1,6 @@
 "use client";
 
+import { Panel } from "@/components/FanUI";
 import { matchTheme } from "@/lib/clubTheme";
 import { useEffect, useState } from "react";
 import { Users, ArrowRight, Lock, MapPin, Minus, Plus, Sparkles } from "lucide-react";
@@ -95,6 +96,7 @@ export function MatchPredictionCard({
     null
   );
   const [rsvpError, setRsvpError] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const [rsvpBusy, setRsvpBusy] = useState(false);
   const [motmBusy, setMotmBusy] = useState(false);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -146,11 +148,17 @@ export function MatchPredictionCard({
     }
   }
 
-  async function handleToggleRsvp() {
+  useEffect(() => {
+    if (!match.userRsvp || match.checkedInAt || match.status !== "scheduled") setConfirmCancel(false);
+  }, [match.userRsvp, match.checkedInAt, match.status]);
+
+  async function saveRsvp(going: boolean) {
+    if (rsvpBusy) return;
+    setConfirmCancel(false);
     setRsvpBusy(true);
     setRsvpError(false);
     try {
-      const res = await fetch(`/api/matches/${match.id}/rsvp`, { method: "POST" });
+      const res = await fetch(`/api/matches/${match.id}/rsvp?going=${going}`, { method: "POST" });
       if (res.ok) await onSaved();
       else setRsvpError(true);
     } catch {
@@ -234,11 +242,28 @@ export function MatchPredictionCard({
             </span>
           {match.checkedInAt ? <p className="text-center text-sm text-emerald-300">✓ Посещение отмечено</p>
             : live ? <a href="/profile#qr" className="match-action">Мой QR</a>
-            : <button type="button" aria-pressed={!!match.userRsvp} disabled={rsvpBusy} onClick={handleToggleRsvp} className="match-action">
+            : <button type="button" aria-pressed={!!match.userRsvp} disabled={rsvpBusy} onClick={() => match.userRsvp ? setConfirmCancel(true) : saveRsvp(true)} className="match-action">
               {rsvpBusy ? "Сохраняем…" : match.userRsvp ? "✓ Я приду" : "Я приду"}
               <span className="ml-3 inline-flex items-center gap-1 align-middle text-sm" aria-label={"За посещение +" + pointsAttendance}><span className="coin" aria-hidden/>+{pointsAttendance}</span>
             </button>}
           </div>
+          {confirmCancel && match.userRsvp && !live && !match.checkedInAt && (
+            <Panel title="Вы точно не придёте?" close={() => setConfirmCancel(false)} className="rsvp-confirm">
+              <div>
+                <p className="text-base font-bold text-balance">{match.homeTeam} — {match.awayTeam}</p>
+                <p className="mt-1 text-sm text-zinc-600">{kickoff} · Алматы</p>
+              </div>
+              <div className="grid gap-2">
+                <button type="button" className="match-action" onClick={() => setConfirmCancel(false)}>
+                  Я всё-таки приду
+                </button>
+                <button type="button" className="rounded-2xl bg-black/5 py-3 font-bold text-red-800"
+                  onClick={() => saveRsvp(false)}>
+                  Отменить запись
+                </button>
+              </div>
+            </Panel>
+          )}
           {rsvpError && <p role="alert">Не удалось обновить запись. Попробуйте ещё раз.</p>}
         </>}
 
