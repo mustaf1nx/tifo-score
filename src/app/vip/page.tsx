@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import Link from "next/link";
 import {
   Cake,
@@ -62,7 +62,7 @@ export default function VipPage() {
   const [copyState, setCopyState] = useState("");
   const [submitted, setSubmitted] = useState<{ amountKzt: number; months: number } | null>(null);
   const termKey = "vip-term-" + data?.user.id;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!data) return;
     try {
       const saved = Number(sessionStorage.getItem(termKey));
