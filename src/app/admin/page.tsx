@@ -1314,7 +1314,7 @@ export default function AdminPage() {
             )}
 
             <details className="visual-settings">
-              <summary>Клубы · Логотипы и фоны</summary>
+              <summary>Клубы · Аватары и фоны</summary>
               <AdminClubsCard clubs={data.clubs} visuals={data.visuals} onReload={loadOverview} onNotify={notify} />
             </details>
             {data.matches.map((m) => {

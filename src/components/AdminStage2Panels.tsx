@@ -3,7 +3,7 @@
 import { RewardImageControl } from "@/components/RewardImageControl";
 import { useRewardImages, notifyImages } from "@/lib/useRewardImages";
 import { useState } from "react";
-import { Cake, CheckCircle2, Crown, Gift, HelpCircle, Plus, Tag, Trash2 } from "lucide-react";
+import { Camera, Cake, CheckCircle2, Crown, Gift, HelpCircle, Plus, Tag, Trash2 } from "lucide-react";
 
 export interface AdminGift {
   id: number;
@@ -1335,12 +1335,17 @@ export function AdminClubsCard({
           <div key={c.id} className="pb-4">
           <div className="club-admin-heading">
             <div>
-              <div
-                className="flex h-9 w-9 items-center justify-center rounded-xl text-[11px] font-black text-white"
+              <button
+                type="button"
+                className="club-avatar-edit"
                 style={{ backgroundColor: c.accent_color }}
+                aria-label={"Изменить аватар · " + c.name}
+                title="Изменить аватар"
+                onClick={() => document.getElementById("club-avatar-" + c.id)?.click()}
               >
                 {visuals["club-"+c.id] ? <img className="club-mark" alt="" src={visuals["club-"+c.id]}/> : c.badge_text}
-              </div>
+                <Camera size={18} aria-hidden />
+              </button>
               <div>
                 <div className="text-xs font-bold text-white">{c.name}</div>
                 <div className="text-[11px] text-zinc-400">
@@ -1359,7 +1364,7 @@ export function AdminClubsCard({
             </button>
           </div>
           <div className="club-assets">
-            <div><strong>Логотип</strong>
+            <div><strong>Аватар сообщества</strong>
             <RewardImageControl kind="club" name={c.name} id={c.id} url={visuals["club-"+c.id]} onSaved={onReload}/></div>
             <div><strong>Фон матчей клуба</strong>
             <RewardImageControl kind="club-bg" name={c.name} id={c.id} url={visuals["club-bg-"+c.id]} fallback="/stands.webp" onSaved={onReload}/></div>

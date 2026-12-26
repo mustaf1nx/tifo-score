@@ -754,5 +754,28 @@
 .club-assets {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:16px}
 .club-admin-heading,.club-admin-heading>div {display:grid;align-items:center;gap:10px;grid-template-columns:minmax(0,1fr) auto;overflow-wrap:anywhere}
 .club-admin-heading {padding:14px 0}
-.club-admin-heading>div {grid-template-columns:36px minmax(0,1fr)}
+.club-admin-heading>div {grid-template-columns:46px minmax(0,1fr)}
+.club-avatar-edit {
+  position:relative;
+  width:44px;
+  height:44px;
+  border-radius:14px;
+  font-size:12px;
+  font-weight:900;
+  color:white;
+  cursor:pointer;
+}
+.club-avatar-edit .club-mark {width:100%;height:100%;border-radius:inherit}
+.club-avatar-edit svg {
+  position:absolute;
+  right:-4px;
+  bottom:-4px;
+  background:#ff6020;
+  color:#111;
+  border-radius:50%;
+  padding:4px;
+  width:22px;
+  height:22px;
+  box-shadow:0 0 0 2px #17171a;
+}
 .club-assets strong {font-size:13px;display:block;margin:6px 0}

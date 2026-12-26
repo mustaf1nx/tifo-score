@@ -30,7 +30,7 @@ export function RewardImageControl({
   const input = useRef<HTMLInputElement>(null);
   const logo = kind === "partner" || kind === "club";
   const background = kind.endsWith("-bg");
-  const label = logo ? "Логотип" : background ? "Фон" : "Фото";
+  const label = kind === "club" ? "Аватар" : logo ? "Логотип" : background ? "Фон" : "Фото";
   useEffect(() => {
     if (!file) {
       setPreview("");
@@ -59,7 +59,7 @@ export function RewardImageControl({
       !file &&
       !confirm(
         kind === "club"
-          ? "Убрать логотип клуба?"
+          ? "Убрать аватар и вернуть аббревиатуру клуба?"
           : background
             ? "Убрать этот фон и вернуть исходное оформление?"
             : logo
@@ -96,6 +96,7 @@ export function RewardImageControl({
     <div className="reward-editor">
       <input
         hidden
+        id={kind === "club" ? "club-avatar-" + id : undefined}
         ref={input}
         type="file"
         aria-label={label + " · " + name}
@@ -140,7 +141,7 @@ export function RewardImageControl({
               : background
                 ? "Загрузить фон"
                 : logo
-                  ? "Загрузить логотип"
+                  ? kind === "club" ? "Загрузить аватар" : "Загрузить логотип"
                   : "Загрузить фото"}
           </button>
           {file && id && (
