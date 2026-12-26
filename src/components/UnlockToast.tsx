@@ -38,36 +38,84 @@ function FlyingCoin({ amount }: { amount: number }) {
       if (!from.width || !to.width || to.top < 0 || to.bottom > innerHeight) return;
       const x = to.left + to.width / 2 - from.left - from.width / 2;
       const y = to.top + to.height / 2 - from.top - from.height / 2;
-      const bend = from.left > innerWidth / 2 ? -46 : 46;
+      const center = from.left + from.width / 2;
+      const bend =
+        center > innerWidth / 2 ? -Math.min(110, innerWidth * 0.24) : Math.min(110, innerWidth * 0.24);
+      const duration = 1450;
       sprite = document.createElement("span");
-      sprite.className = "coin flying-award";
+      sprite.className = "flying-award";
       sprite.setAttribute("aria-hidden", "true");
       sprite.style.left = from.left + "px";
       sprite.style.top = from.top + "px";
+      const rotor = document.createElement("span");
+      rotor.className = "award-rotor";
+      // Thin stacked discs keep the rim visible when the faces are edge-on.
+      for (let i = -4; i <= 4; i++) {
+        const layer = document.createElement("span");
+        const face = Math.abs(i) === 4;
+        layer.className = face ? "coin award-face" : "award-edge";
+        layer.style.transform = "translateZ(" + i * 0.42 + "px)" + (i === -4 ? " rotateY(180deg)" : "");
+        rotor.appendChild(layer);
+      }
+      sprite.appendChild(rotor);
       document.body.appendChild(sprite);
-      flight = sprite.animate(
+      const path = Array.from({ length: 61 }, (_, i) => {
+        const t = i / 60;
+        const travel = t * t * (2 - t);
+        const dx = x * travel + bend * Math.sin(Math.PI * t);
+        const dy = y * travel - 42 * Math.sin(Math.PI * t);
+        const scale = 1 + 1.48 * Math.sin(Math.PI * Math.pow(t, 0.72));
+        return { transform: `translate3d(${dx}px,${dy}px,0) scale(${scale})` };
+      });
+      flight = sprite.animate(path, { duration, fill: "forwards" });
+      rotor.animate(
         [
-          { transform: "scale(1)" },
-          { transform: "translate(" + bend + "px,-38px) scale(1.45) rotate(-25deg)", offset: 0.22 },
-          {
-            transform:
-              "translate(" + (x * 0.58 + bend) + "px," + y * 0.62 + "px) scale(1.15) rotate(160deg)",
-            offset: 0.65,
-          },
-          { transform: "translate(" + x + "px," + y + "px) scale(.85) rotate(360deg)" },
+          { transform: "rotateZ(0deg) rotateX(0deg) rotateY(0deg)" },
+          { transform: "rotateZ(-26deg) rotateX(17deg) rotateY(180deg)", offset: 0.21 },
+          { transform: "rotateZ(16deg) rotateX(-12deg) rotateY(360deg)", offset: 0.48 },
+          { transform: "rotateZ(26deg) rotateX(14deg) rotateY(540deg)", offset: 0.7 },
+          { transform: "rotateZ(0deg) rotateX(0deg) rotateY(720deg)" },
         ],
-        { duration: 880, easing: "cubic-bezier(.35,.03,.38,1)" },
+        { duration, easing: "cubic-bezier(.24,.08,.68,1)" },
       );
       flight.onfinish = () => {
-        sprite?.remove();
+        if (!sprite) return;
+        rotor.remove();
+        for (let i = 0; i < 8; i++) {
+          const spark = document.createElement("i");
+          sprite.appendChild(spark);
+          const angle = (i * Math.PI) / 4;
+          const r = i % 2 === 0 ? 29 : 22;
+          spark.animate(
+            [
+              { transform: "scale(0)", opacity: 0 },
+              {
+                transform: `translate(${Math.cos(angle) * 14}px,${Math.sin(angle) * 14}px) scale(1)`,
+                opacity: 1,
+                offset: 0.25,
+              },
+              {
+                transform: `translate(${Math.cos(angle) * r}px,${Math.sin(angle) * r}px) scale(.2)`,
+                opacity: 0,
+              },
+            ],
+            { duration: 400, easing: "ease-out", fill: "both" },
+          );
+        }
         pulse = target.animate(
           [
-            { transform: "scale(1)" },
-            { transform: "scale(1.55)", filter: "brightness(1.55)" },
+            { transform: "scale(.9)" },
+            {
+              transform: "scale(1.55)",
+              filter: "brightness(1.6) drop-shadow(0 0 6px #ffad28)",
+              offset: 0.32,
+            },
+            { transform: "scale(.94)", offset: 0.75 },
             { transform: "scale(1)" },
           ],
-          { duration: 420 },
+          { duration: 440 },
         );
+        pulse.onfinish = () => sprite?.remove();
       };
     }, 1050);
     return () => {

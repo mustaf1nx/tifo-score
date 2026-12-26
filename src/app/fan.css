@@ -689,4 +689,14 @@
 }
 .badge-payout .coin {width:18px;height:18px}
 .unlock-open>span>.unlock-amount {display:flex;font-size:17px;margin:6px 0}
-.flying-award {position:fixed;pointer-events:none;z-index:90;filter:drop-shadow(0 0 9px #ffb12b)}
+.flying-award {position:fixed;width:24px;height:24px;pointer-events:none;z-index:90;perspective:130px}
+.flying-award::before {content:"";position:absolute;inset:-10px;background:radial-gradient(#ffc44170,transparent 68%);animation:award-glow 1.45s both}
+.award-rotor,.award-rotor>span {position:absolute;inset:0;border-radius:50%}
+.award-rotor {transform-style:preserve-3d}
+.award-face {backface-visibility:hidden;overflow:hidden;background-color:#a56213}
+.award-face::after {content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 34%,#fff3c7b0 49%,transparent 65%);animation:award-glint .36s linear 4 both}
+.award-edge {background:repeating-conic-gradient(#ffde7e 0deg 5deg,#b5741a 5deg 10deg)}
+.award-edge:nth-child(even) {background:linear-gradient(115deg,#873800,#ffda65 32%,#bc6610 58%,#fff4ac)}
+.flying-award i {position:absolute;left:10px;top:10px;width:4px;height:4px;background:#ffe08a;box-shadow:0 0 6px #ff9b18;border-radius:50%}
+@keyframes award-glint {from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+@keyframes award-glow {0%,100%{opacity:0}30%,80%{opacity:1}}
