@@ -2,17 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import {
-  ArrowRight,
-  CheckCircle2,
-  CreditCard,
-  Eye,
-  EyeOff,
-  Lock,
-  Phone,
-  ShieldCheck,
-  User,
-} from "lucide-react";
+import { ArrowRight, CreditCard, Eye, EyeOff, Lock, Phone, ShieldCheck, User } from "lucide-react";
 
 interface AuthGateProps {
   step: "auth" | "issue_card";
@@ -21,12 +11,7 @@ interface AuthGateProps {
   onSuccess: () => Promise<void> | void;
 }
 
-export function AuthGate({
-  step,
-  userFullName,
-  initialError,
-  onSuccess,
-}: AuthGateProps) {
+export function AuthGate({ step, userFullName, initialError, onSuccess }: AuthGateProps) {
   const [mode, setMode] = useState<"register" | "login">("register");
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
@@ -91,43 +76,20 @@ export function AuthGate({
 
   if (step === "issue_card") {
     return (
-      <div className="min-h-dvh bg-[#0a0b0e] text-white flex flex-col items-center justify-center px-5 py-8">
+      <div className="ts-auth min-h-dvh bg-[#0b0b0d] text-white flex flex-col items-center justify-center px-5 py-8">
         <div className="w-full max-w-md space-y-6">
-          <div className="text-center space-y-2">
-            <div className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
-              <CheckCircle2 className="h-7 w-7" />
-            </div>
-            <h1 className="text-2xl font-extrabold tracking-tight">
-              Добро пожаловать, {userFullName?.split(" ")[0] || "болельщик"}!
-            </h1>
-            <p className="text-sm text-zinc-400">
-              Остался один шаг — создайте персональную карту участника с QR-кодом
-              для сканирования на просмотре.
-            </p>
+          <h1 className="ts-title">Карта болельщика</h1>
+          <div className="ts-pass">
+            <span className="ts-logo" />
+            <span className="ts-owner">
+              <span>Владелец карты</span>
+              <b>{userFullName}</b>
+            </span>
+            <CreditCard className="row-start-2 justify-self-end" size={38} />
           </div>
-
-          <div className="relative overflow-hidden rounded-3xl border border-white/15 bg-gradient-to-br from-[#da291c] via-[#7c130c] to-[#12141a] p-6 shadow-2xl shadow-red-950/50">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-extrabold uppercase tracking-widest text-white/80">
-                TIFO SCORE PASS
-              </span>
-              <CreditCard className="h-5 w-5 text-white/70" />
-            </div>
-            <div className="mt-8">
-              <div className="text-xs uppercase tracking-wider text-white/60">
-                Владелец карты
-              </div>
-              <div className="mt-1 text-xl font-bold tracking-tight text-white">
-                {userFullName}
-              </div>
-            </div>
-            <div className="mt-6 flex items-center justify-between text-xs text-white/75">
-              <span>Номер и QR-код появятся сразу</span>
-              <span className="rounded-full bg-black/30 px-2.5 py-1 font-semibold">
-                +10 б. на входе
-              </span>
-            </div>
-          </div>
+          <p className="ts-muted">
+            После выпуска на карте появится QR-код. Покажите его на входе, чтобы отметить посещение.
+          </p>
 
           {error && (
             <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-300">
@@ -139,13 +101,13 @@ export function AuthGate({
             type="button"
             onClick={handleIssueCard}
             disabled={loading}
-            className="w-full flex items-center justify-center gap-2 rounded-2xl bg-[#da291c] px-6 py-4 text-base font-bold text-white shadow-lg shadow-red-900/40 transition active:scale-[0.98] hover:bg-[#e83426] disabled:opacity-60"
+            className="w-full flex items-center justify-center gap-2 rounded-2xl bg-[#ff5c19] px-6 py-4 text-base font-bold text-black shadow-lg shadow-red-900/40 transition active:scale-[0.98] hover:bg-orange-400 disabled:opacity-60"
           >
             {loading ? (
               <span>Создаём карту...</span>
             ) : (
               <>
-                <span>Создать карту участника</span>
+                <span>Получить карту</span>
                 <ArrowRight className="h-5 w-5" />
               </>
             )}
@@ -156,23 +118,16 @@ export function AuthGate({
   }
 
   return (
-    <div className="min-h-dvh bg-[#0a0b0e] text-white flex flex-col justify-between px-5 py-8">
+    <div className="ts-auth min-h-dvh bg-[#0b0b0d] text-white flex flex-col justify-between px-5 py-8">
       <div className="mx-auto w-full max-w-md my-auto space-y-6">
-        <div className="space-y-3 text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#da291c] to-[#87120a] text-xl font-black tracking-tighter shadow-xl shadow-red-950/50">
-            TS
-          </div>
-          <div>
-            <h1 className="text-2xl font-extrabold tracking-tight">Tifo Score</h1>
-            <p className="mt-1.5 text-sm text-zinc-400">
-              Карта болельщика с QR, баллы за просмотры матчей, прогнозы, квизы и
-              рейтинг сообщества.
-            </p>
-          </div>
+        <div className="ts-welcome">
+          <div className="ts-logo" role="img" aria-label="Tifo Score" />
+          <h1 className="ts-title">{mode === "login" ? "Вход в клуб" : "Вступить в клуб"}</h1>
+          <p>Смотрите матчи вместе и копите монеты.</p>
         </div>
 
-        <div className="rounded-3xl border border-white/10 bg-[#13161d] p-5 shadow-2xl">
-          <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-[#0b0d12] p-1 mb-5">
+        <div className="rounded-3xl border border-white/10 bg-[#19191c] p-5 shadow-2xl">
+          <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-[#0e0e10] p-1 mb-5">
             <button
               type="button"
               onClick={() => {
@@ -180,9 +135,7 @@ export function AuthGate({
                 setError(null);
               }}
               className={`rounded-xl py-2.5 text-xs font-bold transition ${
-                mode === "register"
-                  ? "bg-[#1e2330] text-white shadow"
-                  : "text-zinc-400 hover:text-zinc-200"
+                mode === "register" ? "bg-[#f4f1eb] text-black" : "text-zinc-400 hover:text-zinc-200"
               }`}
             >
               Регистрация
@@ -194,9 +147,7 @@ export function AuthGate({
                 setError(null);
               }}
               className={`rounded-xl py-2.5 text-xs font-bold transition ${
-                mode === "login"
-                  ? "bg-[#1e2330] text-white shadow"
-                  : "text-zinc-400 hover:text-zinc-200"
+                mode === "login" ? "bg-[#f4f1eb] text-black" : "text-zinc-400 hover:text-zinc-200"
               }`}
             >
               Войти
@@ -206,9 +157,7 @@ export function AuthGate({
           <form onSubmit={handleAuthSubmit} className="space-y-4">
             {mode === "register" && (
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-zinc-300">
-                  Имя и фамилия
-                </label>
+                <label className="mb-1.5 block text-xs font-semibold text-zinc-300">Имя и фамилия</label>
                 <div className="relative">
                   <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
                   <input
@@ -219,16 +168,14 @@ export function AuthGate({
                     placeholder="Например, Аскар Сериков"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    className="w-full rounded-xl border border-white/10 bg-[#0b0d12] py-3.5 pl-10 pr-4 text-sm text-white placeholder:text-zinc-500 focus:border-[#da291c] focus:outline-none"
+                    className="w-full rounded-xl border border-white/10 bg-[#0e0e10] py-3.5 pl-10 pr-4 text-sm text-white placeholder:text-zinc-500 focus:border-[#ff5c19] focus:outline-none"
                   />
                 </div>
               </div>
             )}
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-zinc-300">
-                Номер телефона
-              </label>
+              <label className="mb-1.5 block text-xs font-semibold text-zinc-300">Номер телефона</label>
               <div className="relative">
                 <Phone className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
                 <input
@@ -239,15 +186,13 @@ export function AuthGate({
                   placeholder="+7 707 123 45 67"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  className="w-full rounded-xl border border-white/10 bg-[#0b0d12] py-3.5 pl-10 pr-4 text-sm text-white placeholder:text-zinc-500 focus:border-[#da291c] focus:outline-none"
+                  className="w-full rounded-xl border border-white/10 bg-[#0e0e10] py-3.5 pl-10 pr-4 text-sm text-white placeholder:text-zinc-500 focus:border-[#ff5c19] focus:outline-none"
                 />
               </div>
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-zinc-300">
-                Пароль
-              </label>
+              <label className="mb-1.5 block text-xs font-semibold text-zinc-300">Пароль</label>
               <div className="relative">
                 <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
                 <input
@@ -255,14 +200,10 @@ export function AuthGate({
                   required
                   autoComplete={mode === "register" ? "new-password" : "current-password"}
                   minLength={mode === "register" ? 8 : 1}
-                  placeholder={
-                    mode === "register"
-                      ? "Минимум 8 символов (буквы и цифры)"
-                      : "Введите ваш пароль"
-                  }
+                  placeholder={mode === "register" ? "8+ символов, буквы и цифры" : "Введите ваш пароль"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full rounded-xl border border-white/10 bg-[#0b0d12] py-3.5 pl-10 pr-11 text-sm text-white placeholder:text-zinc-500 focus:border-[#da291c] focus:outline-none"
+                  className="w-full rounded-xl border border-white/10 bg-[#0e0e10] py-3.5 pl-10 pr-11 text-sm text-white placeholder:text-zinc-500 focus:border-[#ff5c19] focus:outline-none"
                 />
                 <button
                   type="button"
@@ -270,11 +211,7 @@ export function AuthGate({
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-200"
                   aria-label="Показать или скрыть пароль"
                 >
-                  {showPassword ? (
-                    <EyeOff className="h-4 w-4" />
-                  ) : (
-                    <Eye className="h-4 w-4" />
-                  )}
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
             </div>
@@ -285,7 +222,7 @@ export function AuthGate({
                   type="checkbox"
                   checked={consent}
                   onChange={(e) => setConsent(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 shrink-0 accent-[#da291c]"
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-[#ff5c19]"
                 />
                 <span>
                   Я согласен(на) на обработку имени и номера телефона согласно{" "}
@@ -310,14 +247,10 @@ export function AuthGate({
             <button
               type="submit"
               disabled={loading}
-              className="w-full flex items-center justify-center gap-2 rounded-2xl bg-[#da291c] py-3.5 text-sm font-bold text-white shadow-lg shadow-red-950/40 transition active:scale-[0.98] hover:bg-[#e83426] disabled:opacity-60"
+              className="w-full flex items-center justify-center gap-2 rounded-2xl bg-[#ff5c19] py-3.5 text-sm font-bold text-black shadow-lg shadow-red-950/40 transition active:scale-[0.98] hover:bg-orange-400 disabled:opacity-60"
             >
               <span>
-                {loading
-                  ? "Секунду..."
-                  : mode === "register"
-                  ? "Зарегистрироваться"
-                  : "Войти в кабинет"}
+                {loading ? "Секунду..." : mode === "register" ? "Зарегистрироваться" : "Войти в кабинет"}
               </span>
               <ArrowRight className="h-4 w-4" />
             </button>
@@ -326,7 +259,7 @@ export function AuthGate({
           <p className="mt-4 text-center text-[11px] leading-relaxed text-zinc-500">
             {mode === "login"
               ? "Забыли пароль? Попросите администратора клуба прислать одноразовую ссылку для сброса."
-              : "Пароли хранятся в зашифрованном виде (scrypt). Один номер телефона — один аккаунт."}
+              : "Один номер телефона — один аккаунт."}
           </p>
         </div>
 

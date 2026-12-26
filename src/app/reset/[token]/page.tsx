@@ -43,13 +43,13 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <div className="min-h-dvh bg-[#0a0b0e] text-white flex items-center justify-center px-5 py-8">
-      <div className="w-full max-w-sm rounded-3xl border border-white/10 bg-[#13161d] p-6 shadow-2xl space-y-5">
+    <div className="ts-auth min-h-dvh bg-[#0b0b0d] text-white flex items-center justify-center px-5 py-8">
+      <div className="w-full max-w-sm rounded-3xl border border-white/10 bg-[#19191c] p-6 shadow-2xl space-y-5">
         <div className="text-center space-y-2">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#da291c]/15 text-[#ff453a]">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#ff601f]/15 text-[#ff601f]">
             {done ? <CheckCircle2 className="h-6 w-6 text-emerald-400" /> : <KeyRound className="h-6 w-6" />}
           </div>
-          <h1 className="text-xl font-extrabold">
+          <h1 className="ts-title">
             {done ? "Пароль обновлён!" : "Новый пароль"}
           </h1>
           <p className="text-xs text-zinc-400">
@@ -70,7 +70,7 @@ export default function ResetPasswordPage() {
                 placeholder="Новый пароль"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-xl border border-white/10 bg-[#0b0d12] py-3 pl-10 pr-4 text-sm text-white focus:border-[#da291c] focus:outline-none"
+                className="w-full rounded-xl border border-white/10 bg-[#101012] py-3 pl-10 pr-4 text-sm text-white focus:border-[#ff601f] focus:outline-none"
               />
             </div>
 
@@ -83,7 +83,7 @@ export default function ResetPasswordPage() {
                 placeholder="Повторите пароль"
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}
-                className="w-full rounded-xl border border-white/10 bg-[#0b0d12] py-3 pl-10 pr-4 text-sm text-white focus:border-[#da291c] focus:outline-none"
+                className="w-full rounded-xl border border-white/10 bg-[#101012] py-3 pl-10 pr-4 text-sm text-white focus:border-[#ff601f] focus:outline-none"
               />
             </div>
 
@@ -96,7 +96,7 @@ export default function ResetPasswordPage() {
             <button
               type="submit"
               disabled={loading}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#da291c] py-3.5 text-sm font-bold text-white disabled:opacity-60"
+              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#ff601f] py-3.5 text-sm font-bold text-white disabled:opacity-60"
             >
               <span>{loading ? "Сохраняем..." : "Сохранить новый пароль"}</span>
               <ArrowRight className="h-4 w-4" />

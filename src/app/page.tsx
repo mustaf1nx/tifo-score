@@ -106,15 +106,15 @@ function HomeContent() {
           return (
             <section className="space-y-3">
               <div className="flex items-center justify-between flex-wrap gap-2">
-                <h2 className="text-3xl font-black tracking-tight text-white">
+                <h2 className="ts-title">
                   Матчи
                 </h2>
                 {finished.length > 0 && upcoming.length > 0 ? (
-                  <div className="inline-flex rounded-xl bg-[#13161d] p-0.5 border border-white/10 text-[11px] font-bold">
+                  <div className="inline-flex rounded-xl bg-[#19191c] p-0.5 border border-white/10 text-[11px] font-bold">
                     <button
                       type="button"
                       onClick={() => setMatchTab("upcoming")}
-                      className={`rounded-lg px-2.5 py-1 ${
+                      className={`rounded-full px-3 py-2 ${
                         tab === "upcoming"
                           ? "bg-[#f4f0e8] text-black"
                           : "text-zinc-400"
@@ -125,7 +125,7 @@ function HomeContent() {
                     <button
                       type="button"
                       onClick={() => setMatchTab("finished")}
-                      className={`rounded-lg px-2.5 py-1 ${
+                      className={`rounded-full px-3 py-2 ${
                         tab === "finished"
                           ? "bg-[#f4f0e8] text-black"
                           : "text-zinc-400"

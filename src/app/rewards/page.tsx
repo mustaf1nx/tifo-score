@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Check, CheckCircle2, Copy, Crown, Gift, Lock, MapPin, Tag } from "lucide-react";
+import { ChevronRight, Lock, Copy, Gift, Shirt, Sticker, CupSoda } from "lucide-react";
+import { Coins, Panel, Progress } from "@/components/FanUI";
 import { useMe } from "@/lib/useMe";
 import { AppShell } from "@/components/AppShell";
 import { AuthGate } from "@/components/AuthGate";
@@ -16,6 +17,7 @@ interface GiftItem {
   requiresVip: boolean;
   reachedPoints: boolean;
   canClaim: boolean;
+  outOfStock: boolean;
   redemption: {
     id: number;
     status: string;
@@ -37,6 +39,8 @@ interface PartnerBonusItem {
 }
 
 export default function RewardsPage() {
+  const [giftId, setGiftId] = useState<number | null>(null);
+  const [offerId, setOfferId] = useState<number | null>(null);
   const { data, loading, refresh } = useMe();
   const [tab, setTab] = useState<"gifts" | "partners">("gifts");
   const [gifts, setGifts] = useState<GiftItem[]>([]);
@@ -45,11 +49,13 @@ export default function RewardsPage() {
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
+  const [notice, setNotice] = useState("Загружаем бонусы…");
   async function loadRewards() {
     const [gRes, pRes] = await Promise.all([
       fetch("/api/gifts", { cache: "no-store" }),
       fetch("/api/partners", { cache: "no-store" }),
     ]);
+    setNotice(gRes.ok && pRes.ok ? "" : "Часть предложений не загрузилась. Обновите страницу.");
     if (gRes.ok) {
       const gj = await gRes.json();
       setGifts(gj.gifts ?? []);
@@ -61,7 +67,7 @@ export default function RewardsPage() {
   }
 
   useEffect(() => {
-    if (data) loadRewards();
+    if (data) loadRewards().catch(() => setNotice("Не удалось загрузить бонусы. Обновите страницу."));
   }, [data]);
 
   if (loading) {
@@ -73,13 +79,7 @@ export default function RewardsPage() {
   }
   if (!data) return <AuthGate step="auth" onSuccess={refresh} />;
   if (!data.user.cardIssuedAt) {
-    return (
-      <AuthGate
-        step="issue_card"
-        userFullName={data.user.fullName}
-        onSuccess={refresh}
-      />
-    );
+    return <AuthGate step="issue_card" userFullName={data.user.fullName} onSuccess={refresh} />;
   }
 
   const vipActive = data.user.vipStatus === "active";
@@ -99,6 +99,8 @@ export default function RewardsPage() {
         text: "Заявка на подарок отправлена! Покажите карту администратору на следующем просмотре.",
       });
       await loadRewards();
+    } catch {
+      setMsg({ type: "err", text: "Проверьте соединение и обновите страницу" });
     } finally {
       setClaimingId(null);
     }
@@ -106,247 +108,182 @@ export default function RewardsPage() {
 
   return (
     <AppShell balance={data.balance} cardCode={data.user.cardCode}>
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-xl font-extrabold tracking-tight text-white">
-              Подарки и бонусы
-            </h1>
-            <p className="text-xs text-zinc-400">
-              Ваш баланс: <b className="text-amber-300">{data.balance} б.</b>
-            </p>
-          </div>
-          <Link
-            href="/vip"
-            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-extrabold ${
-              vipActive
-                ? "bg-amber-400/20 text-amber-300 border border-amber-400/35"
-                : "bg-white/10 text-zinc-300 border border-white/10"
-            }`}
-          >
-            <Crown className="h-3.5 w-3.5" />
-            {vipActive ? "VIP активен" : "Без VIP"}
-          </Link>
-        </div>
-
-        {!vipActive && (
-          <Link
-            href="/vip"
-            className="flex items-center justify-between gap-3 rounded-2xl border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-xs"
-          >
-            <div className="text-amber-200 leading-relaxed">
-              <b className="text-amber-300">Подписка VIP не активна.</b> Без VIP
-              баллы копятся, но получение подарков и промокодов партнёров закрыто.
-            </div>
-            <span className="shrink-0 rounded-xl bg-amber-400 px-3 py-1.5 font-extrabold text-black">
-              VIP
-            </span>
-          </Link>
-        )}
-
-        {/* Sub-tabs */}
-        <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-[#13161d] p-1 border border-white/8">
-          <button
-            type="button"
-            onClick={() => setTab("gifts")}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold transition ${
-              tab === "gifts"
-                ? "bg-[#da291c] text-white shadow"
-                : "text-zinc-400 hover:text-zinc-200"
-            }`}
-          >
-            <Gift className="h-4 w-4" />
-            Лестница подарков
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab("partners")}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold transition ${
-              tab === "partners"
-                ? "bg-[#da291c] text-white shadow"
-                : "text-zinc-400 hover:text-zinc-200"
-            }`}
-          >
-            <Tag className="h-4 w-4" />
-            Партнёры ({bonuses.length})
-          </button>
-        </div>
-
-        {msg && (
-          <div
-            className={`rounded-2xl px-4 py-3 text-xs font-semibold border ${
-              msg.type === "ok"
-                ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-200"
-                : "border-red-500/35 bg-red-500/12 text-red-200"
-            }`}
-          >
-            {msg.text}
-          </div>
-        )}
-
-        {/* TAB 1: GIFT LADDER */}
-        {tab === "gifts" && (
-          <div className="space-y-3">
+      <h1 className="ts-title">Бонусы</h1>
+      <div className="ts-tabs">
+        <button aria-pressed={tab === "gifts"} onClick={() => setTab("gifts")}>
+          Подарки
+        </button>
+        <button aria-pressed={tab === "partners"} onClick={() => setTab("partners")}>
+          Партнёры
+        </button>
+      </div>
+      {notice && (
+        <p role="status" className="ts-muted">
+          {notice}
+        </p>
+      )}
+      {tab === "gifts" ? (
+        <>
+          {!notice && !gifts.length && <p className="ts-muted">Подарки скоро появятся</p>}
+          <div className="ts-gifts">
             {gifts.map((g) => {
-              const pct = Math.min(
-                100,
-                g.pointsRequired > 0
-                  ? Math.round((data.balance / g.pointsRequired) * 100)
-                  : 100
-              );
               const issued = g.redemption?.status === "issued";
               const requested = g.redemption?.status === "requested";
-
-              return (
-                <div
-                  key={g.id}
-                  className={`rounded-3xl border p-4 space-y-3 ${
-                    issued
-                      ? "border-emerald-500/30 bg-emerald-500/5"
-                      : "border-white/10 bg-[#13161d]"
-                  }`}
+              const needsVip = g.requiresVip && !vipActive;
+              const state = issued
+                ? "Получено"
+                : requested
+                  ? "Заявка принята"
+                  : g.outOfStock
+                    ? "Нет в наличии"
+                    : !g.reachedPoints
+                      ? "Ещё " + Number((g.pointsRequired - data.balance).toFixed(2)) + " мон."
+                      : needsVip
+                        ? "Только VIP"
+                        : g.canClaim
+                          ? "Доступно"
+                          : "Недоступно";
+              const image = /шарф/i.test(g.title)
+                ? "scarf"
+                : /кепк|бейсболк/i.test(g.title)
+                  ? "cap"
+                  : /термокруж|термос/i.test(g.title)
+                    ? "cup"
+                    : /мяч/i.test(g.title)
+                      ? "ball"
+                      : null;
+              const SymbolIcon = /напиток|кофе/i.test(g.title)
+                ? CupSoda
+                : /футболк/i.test(g.title)
+                  ? Shirt
+                  : /стикер/i.test(g.title)
+                    ? Sticker
+                    : Gift;
+              const art = (
+                <span
+                  className="ts-art"
+                  style={image ? { backgroundImage: "url(/" + image + ".webp)" } : undefined}
                 >
-                  <div className="flex items-start gap-3">
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#1b202c] text-2xl">
-                      {g.emoji}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="text-sm font-extrabold text-white">
-                          {g.title}
-                        </div>
-                        <span className="shrink-0 rounded-lg bg-amber-400/15 px-2 py-0.5 text-xs font-black text-amber-300">
-                          {g.pointsRequired} б.
-                        </span>
+                  {!image && <SymbolIcon size={52} strokeWidth={1.5} color="#ff8748" />}
+                  {!g.canClaim && !g.redemption && (
+                    <span>
+                      <Lock size={25} />
+                    </span>
+                  )}
+                </span>
+              );
+              return (
+                <div key={g.id}>
+                  <button
+                    className="ts-gift"
+                    onClick={() => {
+                      setMsg(null);
+                      setGiftId(g.id);
+                    }}
+                  >
+                    {art}
+                    <span className="p-3 grid gap-1">
+                      <b>{g.title}</b>
+                      <Coins amount={g.pointsRequired} />
+                      <small className={g.canClaim ? "text-emerald-300" : "text-zinc-300"}>
+                        {state}
+                      </small>
+                    </span>
+                  </button>
+                  {giftId === g.id && (
+                    <Panel title={g.title} close={() => setGiftId(null)}>
+                      {art}
+                      <div className="flex justify-between items-center gap-2">
+                        <Coins amount={g.pointsRequired} />
+                        <b>{state}</b>
                       </div>
-                      <p className="mt-1 text-xs leading-relaxed text-zinc-400">
-                        {g.description}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Progress bar */}
-                  <div className="space-y-1">
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-white/8">
-                      <div
-                        className={`h-full rounded-full transition-all ${
-                          g.reachedPoints ? "bg-emerald-400" : "bg-[#da291c]"
-                        }`}
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                    <div className="flex justify-between text-[11px] text-zinc-500">
-                      <span>
-                        {g.reachedPoints
-                          ? "Порог баллов достигнут ✓"
-                          : `Осталось ${Math.max(0, Math.round((g.pointsRequired - data.balance) * 10) / 10)} б.`}
-                      </span>
-                      <span>{pct}%</span>
-                    </div>
-                  </div>
-
-                  {/* Action / Status */}
-                  {issued ? (
-                    <div className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/15 px-3 py-2 text-xs font-bold text-emerald-300">
-                      <CheckCircle2 className="h-4 w-4" />
-                      Подарок выдан администратором
-                    </div>
-                  ) : requested ? (
-                    <div className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs font-semibold text-amber-200">
-                      Заявка принята — покажите карту администратору на просмотре для выдачи
-                    </div>
-                  ) : g.requiresVip && !vipActive ? (
-                    <Link
-                      href="/vip"
-                      className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/5 py-2.5 text-xs font-bold text-zinc-300"
-                    >
-                      <Lock className="h-3.5 w-3.5 text-amber-400" />
-                      Доступно с подпиской VIP
-                    </Link>
-                  ) : g.canClaim ? (
-                    <button
-                      type="button"
-                      disabled={claimingId === g.id}
-                      onClick={() => handleClaimGift(g.id)}
-                      className="w-full rounded-xl bg-emerald-600 py-2.5 text-xs font-extrabold text-white transition active:scale-[0.98] hover:bg-emerald-500 disabled:opacity-60"
-                    >
-                      {claimingId === g.id ? "Отправляем..." : "Запросить подарок"}
-                    </button>
-                  ) : null}
+                      {!g.reachedPoints && <Progress value={data.balance} total={g.pointsRequired} />}
+                      {g.description && <p>{g.description}</p>}
+                      {msg && <p role="status">{msg.text}</p>}
+                      {!msg && requested && <p>Покажите карту администратору на просмотре.</p>}
+                      {needsVip && !g.redemption && !g.outOfStock && (
+                        <Link href="/vip" className="match-action">
+                          Открыть Tifo VIP
+                        </Link>
+                      )}
+                      {g.canClaim && (
+                        <button
+                          className="match-action"
+                          disabled={claimingId !== null}
+                          onClick={() => handleClaimGift(g.id)}
+                        >
+                          {claimingId ? "Отправляем…" : "Запросить подарок"}
+                        </button>
+                      )}
+                    </Panel>
+                  )}
                 </div>
               );
             })}
           </div>
-        )}
-
-        {/* TAB 2: PARTNER BONUSES */}
-        {tab === "partners" && (
-          <div className="space-y-3">
-            {bonuses.map((b) => (
-              <div
-                key={b.id}
-                className="rounded-3xl border border-white/10 bg-[#13161d] p-4 space-y-3"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <span className="inline-block rounded-md bg-white/8 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-zinc-300">
-                      {b.category}
-                    </span>
-                    <div className="mt-1 text-base font-extrabold text-white">
-                      {b.partnerName}
-                    </div>
-                  </div>
-                  {b.requiresVip && (
-                    <span className="inline-flex items-center gap-1 rounded-lg bg-amber-400/15 px-2 py-1 text-[10px] font-extrabold text-amber-300">
-                      <Crown className="h-3 w-3" />
-                      VIP
-                    </span>
+        </>
+      ) : (
+        <>
+          {!notice && !bonuses.length && <p className="ts-muted">Пока нет предложений</p>}
+          {bonuses.map((b) => (
+            <div key={b.id}>
+              <button className="ts-row" onClick={() => setOfferId(b.id)}>
+                <span className="ts-mark">
+                  {b.partnerName
+                    .split(/\s+/)
+                    .map((word) => word[0])
+                    .join("")
+                    .slice(0, 2)}
+                </span>
+                <span className="grow">
+                  <b>{b.partnerName}</b>
+                  <small>{b.title}</small>
+                </span>
+                {b.locked ? <Lock size={18} /> : <ChevronRight size={18} />}
+              </button>
+              {offerId === b.id && (
+                <Panel title={b.partnerName} close={() => setOfferId(null)}>
+                  <h3 className="text-xl font-bold">{b.title}</h3>
+                  <p>{b.description}</p>
+                  {b.location && (
+                    <a
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="block underline"
+                      href={"https://2gis.kz/almaty/search/" + encodeURIComponent(b.location)}
+                    >
+                      {b.location} ↗
+                    </a>
                   )}
-                </div>
-
-                <div className="text-sm font-bold text-amber-300">{b.title}</div>
-                <p className="text-xs leading-relaxed text-zinc-400">
-                  {b.description}
-                </p>
-
-                <div className="flex items-center gap-1.5 text-[11px] text-zinc-500">
-                  <MapPin className="h-3.5 w-3.5" />
-                  <span>{b.location}</span>
-                </div>
-
-                {b.locked ? (
-                  <Link
-                    href="/vip"
-                    className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-amber-400/30 bg-amber-400/10 py-2.5 text-xs font-bold text-amber-300"
-                  >
-                    <Lock className="h-3.5 w-3.5" />
-                    Открыть промокод с VIP
-                  </Link>
-                ) : b.promoCode ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigator.clipboard?.writeText(b.promoCode!);
-                      setCopiedId(b.id);
-                      setTimeout(() => setCopiedId(null), 2000);
-                    }}
-                    className="flex w-full items-center justify-between rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-bold text-emerald-200"
-                  >
-                    <span>
-                      Промокод: <b className="font-mono text-white">{b.promoCode}</b>
-                    </span>
-                    {copiedId === b.id ? (
-                      <Check className="h-4 w-4 text-emerald-400" />
-                    ) : (
-                      <Copy className="h-4 w-4 text-emerald-300" />
-                    )}
-                  </button>
-                ) : null}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+                  {b.locked ? (
+                    <Link className="match-action" href="/vip">
+                      Открыть с Tifo VIP
+                    </Link>
+                  ) : (
+                    b.promoCode && (
+                      <button
+                        className="ts-choice"
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(b.promoCode!);
+                            setCopiedId(b.id);
+                            setTimeout(() => setCopiedId(null), 2000);
+                          } catch {
+                            window.prompt("Скопируйте промокод", b.promoCode!);
+                          }
+                        }}
+                      >
+                        {copiedId === b.id ? "Скопировано" : b.promoCode}
+                        <Copy size={18} />
+                      </button>
+                    )
+                  )}
+                </Panel>
+              )}
+            </div>
+          ))}
+        </>
+      )}
     </AppShell>
   );
 }

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Gift, HelpCircle, QrCode, Home, Trophy, User, Shield } from "lucide-react";
+import { Gift, HelpCircle, QrCode, Goal, Trophy, User, Shield } from "lucide-react";
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -14,7 +14,7 @@ export function AppShell({ children, balance = 0 }: AppShellProps) {
   const pathname = usePathname();
 
   const navItems = [
-    { href: "/", label: "Матчи", icon: Home },
+    { href: "/", label: "Матчи", icon: Goal },
     { href: "/quizzes", label: "Квизы", icon: HelpCircle },
     { href: "/rewards", label: "Бонусы", icon: Gift },
     { href: "/leaderboard", label: "Рейтинг", icon: Trophy },
@@ -22,17 +22,29 @@ export function AppShell({ children, balance = 0 }: AppShellProps) {
   ];
 
   return (
-    <div className="min-h-dvh bg-[#0a0b0e] text-[#f4f6fa] flex flex-col">
+    <div className="ts-shell min-h-dvh bg-[#0b0b0d] text-[#f4f6fa] flex flex-col">
       {/* Sticky Top Header */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0a0b0e]/90 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0b0b0d]/95 backdrop-blur-md">
         <div className="mx-auto flex min-h-16 flex-wrap gap-y-2 py-2 max-w-md items-center justify-between px-4">
-          <Link href="/" aria-label="Tifo Score" className="h-8 w-24 bg-[url('/tifo.webp')] bg-contain bg-left bg-no-repeat" />
-          <Link href="/rewards" className="ml-auto mr-2 flex items-center gap-1 rounded-full border border-amber-400/25 bg-amber-400/10 px-2 py-1 text-sm font-bold text-amber-200">
-            <span className="coin" aria-hidden />{balance}<span className="sr-only"> монет</span>
+          <Link
+            href="/"
+            aria-label="Tifo Score"
+            className="h-8 w-24 bg-[url('/tifo.webp')] bg-contain bg-left bg-no-repeat"
+          />
+          <Link
+            href="/rewards"
+            className="ml-auto mr-2 flex items-center gap-1 rounded-full border border-amber-400/25 bg-amber-400/10 px-2 py-1 text-sm font-bold text-amber-200"
+          >
+            <span className="coin" aria-hidden />
+            {balance}
+            <span className="sr-only"> монет</span>
           </Link>
-          <Link href="/profile#qr" className="flex items-center gap-1 rounded-full bg-white/10 px-3 py-2 text-xs font-bold">
-            <QrCode size={17}/> Мой QR
-          </Link>
+          <a
+            href="/profile#qr"
+            className="flex items-center gap-1 rounded-full bg-white/10 px-3 py-2 text-xs font-bold"
+          >
+            <QrCode size={17} /> Мой QR
+          </a>
         </div>
       </header>
 
@@ -42,7 +54,7 @@ export function AppShell({ children, balance = 0 }: AppShellProps) {
       </main>
 
       {/* Bottom Mobile Navigation (5 tabs) */}
-      <nav className="fixed pb-[env(safe-area-inset-bottom)] bottom-0 left-0 right-0 z-30 border-t border-white/10 bg-[#0d0f14]/95 backdrop-blur-lg">
+      <nav className="fixed pb-[env(safe-area-inset-bottom)] bottom-0 left-0 right-0 z-30 border-t border-white/10 bg-[#0b0b0d]/95 backdrop-blur-lg">
         <div className="mx-auto grid max-w-md grid-cols-5 px-1.5 py-1.5">
           {navItems.map((item) => {
             const Icon = item.icon;
@@ -52,11 +64,7 @@ export function AppShell({ children, balance = 0 }: AppShellProps) {
                 key={item.href}
                 href={item.href}
                 className={`flex flex-col items-center justify-center gap-1 rounded-xl py-1.5 text-[10px] font-semibold transition ${
-                  active
-                    ? item.href === "/rewards"
-                      ? "text-amber-400"
-                      : "text-[#ff601f]"
-                    : "text-zinc-400 hover:text-zinc-200"
+                  active ? "text-[#ff601f]" : "text-zinc-400 hover:text-zinc-200"
                 }`}
               >
                 <Icon className="h-5 w-5" />

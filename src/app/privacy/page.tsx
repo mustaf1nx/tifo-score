@@ -3,7 +3,7 @@ import { ArrowLeft, ShieldCheck } from "lucide-react";
 
 export default function PrivacyPage() {
   return (
-    <div className="min-h-dvh bg-[#0a0b0e] text-[#f4f6fa] px-5 py-8">
+    <div className="ts-auth min-h-dvh bg-[#0b0b0d] text-[#f4f6fa] px-5 py-8">
       <div className="mx-auto max-w-xl space-y-6">
         <Link
           href="/"
@@ -13,13 +13,13 @@ export default function PrivacyPage() {
           На главную
         </Link>
 
-        <div className="rounded-3xl border border-white/10 bg-[#13161d] p-6 space-y-4">
+        <div className="rounded-3xl border border-white/10 bg-[#19191c] p-6 space-y-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#da291c]/15 text-[#ff453a]">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#ff601f]/15 text-[#ff601f]">
               <ShieldCheck className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="text-xl font-extrabold">
+              <h1 className="ts-title">
                 Политика конфиденциальности
               </h1>
               <p className="text-xs text-zinc-400">Tifo Score · Последнее обновление: декабрь 2026</p>

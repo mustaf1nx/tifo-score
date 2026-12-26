@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./fan.css";
 
 :root {
   --bg-primary: #0a0b0e;

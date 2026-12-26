@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Crown, Medal, Trophy, Users } from "lucide-react";
+import { Trophy } from "lucide-react";
+import { Coins } from "@/components/FanUI";
 import { useMe } from "@/lib/useMe";
 import { AppShell } from "@/components/AppShell";
 import { AuthGate } from "@/components/AuthGate";
@@ -22,7 +23,8 @@ export default function LeaderboardPage() {
   const [scope, setScope] = useState<"club" | "all">("club");
   const [selectedClubId, setSelectedClubId] = useState<number | null>(null);
   const [rows, setRows] = useState<LeaderboardEntry[]>([]);
-  const [fetching, setFetching] = useState(false);
+  const [fetching, setFetching] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     if (!data) return;
@@ -36,14 +38,18 @@ export default function LeaderboardPage() {
     if (!data) return;
     let active = true;
     setFetching(true);
-    const query =
-      scope === "club" && selectedClubId ? `?clubId=${selectedClubId}` : "";
+    setFailed(false);
+    const query = scope === "club" && selectedClubId ? `?clubId=${selectedClubId}` : "";
     fetch(`/api/leaderboard${query}`, { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((json) => {
-        if (active && json) {
+        if (!json) throw new Error("Leaderboard request failed");
+        if (active) {
           setRows(json.rows ?? []);
         }
+      })
+      .catch(() => {
+        if (active) setFailed(true);
       })
       .finally(() => {
         if (active) setFetching(false);
@@ -66,197 +72,74 @@ export default function LeaderboardPage() {
   }
 
   if (!data.user.cardIssuedAt) {
-    return (
-      <AuthGate
-        step="issue_card"
-        userFullName={data.user.fullName}
-        onSuccess={refresh}
-      />
-    );
+    return <AuthGate step="issue_card" userFullName={data.user.fullName} onSuccess={refresh} />;
   }
 
   const myRow = rows.find((r) => r.userId === data.user.id);
 
   return (
     <AppShell balance={data.balance} cardCode={data.user.cardCode}>
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-xl font-extrabold tracking-tight text-white">
-              Рейтинг болельщиков
-            </h1>
-            <p className="text-xs text-zinc-400">
-              Баллы за просмотры матчей и точные прогнозы
-            </p>
-          </div>
-          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-amber-400/15 text-amber-400">
-            <Trophy className="h-5 w-5" />
-          </div>
-        </div>
-
-        {/* Scope Tabs (TZ: "Среди одного своего сообщества; среди всех остальных сообществ") */}
-        <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-[#13161d] p-1 border border-white/8">
-          <button
-            type="button"
-            onClick={() => setScope("club")}
-            className={`rounded-xl py-2.5 text-xs font-bold transition ${
-              scope === "club"
-                ? "bg-[#da291c] text-white shadow"
-                : "text-zinc-400 hover:text-zinc-200"
-            }`}
-          >
-            Моё сообщество
-          </button>
-          <button
-            type="button"
-            onClick={() => setScope("all")}
-            className={`rounded-xl py-2.5 text-xs font-bold transition ${
-              scope === "all"
-                ? "bg-[#da291c] text-white shadow"
-                : "text-zinc-400 hover:text-zinc-200"
-            }`}
-          >
-            Все сообщества
-          </button>
-        </div>
-
-        {/* Club selector when in club scope */}
-        {scope === "club" && (
-          <div className="flex gap-2 overflow-x-auto pb-1">
-            {data.clubs.map((c) => {
-              const active = selectedClubId === c.id;
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => setSelectedClubId(c.id)}
-                  className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold border transition ${
-                    active
-                      ? "border-white/25 bg-white/12 text-white"
-                      : "border-white/8 bg-[#13161d] text-zinc-400"
-                  }`}
-                >
-                  {c.name}
-                  {c.joined ? " · Вы здесь" : ""}
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {/* My current rank banner */}
-        {myRow && (
-          <div className="flex items-center justify-between rounded-2xl border border-[#da291c]/40 bg-[#da291c]/12 px-4 py-3">
-            <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#da291c] text-sm font-black text-white">
-                #{myRow.rank}
-              </div>
+      <h1 className="ts-title">Рейтинг</h1>
+      <div className="ts-tabs">
+        <button aria-pressed={scope === "club"} onClick={() => setScope("club")}>
+          Мой клуб
+        </button>
+        <button aria-pressed={scope === "all"} onClick={() => setScope("all")}>
+          Все клубы
+        </button>
+      </div>
+      {scope === "club" && data.clubs.length > 0 && (
+        <select
+          aria-label="Клуб"
+          className="ts-select"
+          value={selectedClubId ?? ""}
+          onChange={(e) => setSelectedClubId(Number(e.target.value))}
+        >
+          {data.clubs.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      )}
+      {failed ? (
+        <p role="alert">Не удалось загрузить рейтинг. Обновите страницу.</p>
+      ) : fetching ? (
+        <p className="ts-muted">Загружаем рейтинг…</p>
+      ) : (
+        <>
+          {myRow && (
+            <div className="ts-place">
               <div>
-                <div className="text-xs font-bold text-white">
-                  Ваша позиция · {myRow.fullName}
-                </div>
-                <div className="text-[11px] text-zinc-300">
-                  Просмотров: {myRow.attendanceCount}
-                </div>
+                <small>Ваше место</small>
+                <strong>№ {myRow.rank}</strong>
               </div>
-            </div>
-            <div className="text-base font-black text-amber-300">
-              {myRow.points} б.
-            </div>
-          </div>
-        )}
-
-        {/* Leaderboard List */}
-        <div className="rounded-3xl border border-white/10 bg-[#13161d] overflow-hidden">
-          {fetching ? (
-            <div className="py-12 text-center text-xs text-zinc-400">
-              Загружаем рейтинг...
-            </div>
-          ) : rows.length === 0 ? (
-            <div className="py-12 px-4 text-center space-y-2">
-              <Users className="mx-auto h-8 w-8 text-zinc-600" />
-              <div className="text-sm font-bold text-zinc-300">
-                В этом сообществе пока нет участников
+              <div className="text-right">
+                <Coins amount={myRow.points} />
+                <small>Просмотров · {myRow.attendanceCount}</small>
               </div>
-              <div className="text-xs text-zinc-500">
-                Вступите в клуб на главной странице, чтобы стать первым!
-              </div>
-            </div>
-          ) : (
-            <div className="divide-y divide-white/8">
-              {rows.map((row) => {
-                const isMe = row.userId === data.user.id;
-                const podiumColor =
-                  row.rank === 1
-                    ? "text-amber-400 bg-amber-400/15 border-amber-400/30"
-                    : row.rank === 2
-                    ? "text-zinc-200 bg-zinc-400/15 border-zinc-400/30"
-                    : row.rank === 3
-                    ? "text-orange-300 bg-orange-500/15 border-orange-500/30"
-                    : "text-zinc-400 bg-white/5 border-white/5";
-
-                return (
-                  <div
-                    key={row.userId}
-                    className={`flex items-center justify-between gap-3 px-4 py-3 ${
-                      isMe ? "bg-[#da291c]/10" : ""
-                    }`}
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div
-                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border text-xs font-black ${podiumColor}`}
-                      >
-                        {row.rank <= 3 ? (
-                          <Medal className="h-4 w-4" />
-                        ) : (
-                          row.rank
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="truncate text-sm font-bold text-white">
-                            {row.fullName}
-                          </span>
-                          {isMe && (
-                            <span className="rounded bg-[#da291c] px-1.5 py-0.5 text-[10px] font-bold text-white">
-                              Вы
-                            </span>
-                          )}
-                          {row.isVipIntent && (
-                            <Crown className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-                          )}
-                        </div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-400">
-                          {row.cardCode && <span>{row.cardCode}</span>}
-                          <span>·</span>
-                          <span>Просмотров: {row.attendanceCount}</span>
-                          {scope === "all" &&
-                            row.clubs.map((cl) => (
-                              <span
-                                key={cl.id}
-                                className="rounded px-1.5 py-0.5 text-[10px] font-bold text-white/90"
-                                style={{ backgroundColor: `${cl.accentColor}44` }}
-                              >
-                                {cl.badgeText}
-                              </span>
-                            ))}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="shrink-0 text-right">
-                      <div className="text-base font-black tabular-nums text-white">
-                        {row.points}
-                      </div>
-                      <div className="text-[10px] text-zinc-500">баллов</div>
-                    </div>
-                  </div>
-                );
-              })}
             </div>
           )}
-        </div>
-      </div>
+          {!rows.length && <p className="ts-muted">В этом клубе пока нет участников</p>}
+          <ol className="ts-list">
+            {rows.map((r) => (
+              <li key={r.userId} className="ts-row" data-me={r.userId === data.user.id}>
+                <span className="ts-position">{r.rank === 1 ? <Trophy size={20} /> : r.rank}</span>
+                <span className="grow">
+                  <b>{r.fullName}</b>
+                  {r.userId === data.user.id && <em>Вы</em>}
+                  <small>
+                    {scope === "all" && r.clubs.length
+                      ? r.clubs.map((c) => c.name).join(", ")
+                      : "Просмотров · " + r.attendanceCount}
+                  </small>
+                </span>
+                <Coins amount={r.points} />
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
     </AppShell>
   );
 }

@@ -3,7 +3,6 @@
 import { useState } from "react";
 import Link from "next/link";
 import {
-  ArrowLeft,
   Cake,
   CheckCircle2,
   Clock,
@@ -58,9 +57,7 @@ export default function VipPage() {
   const [months, setMonths] = useState(1);
   const [referenceNote, setReferenceNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(
-    null
-  );
+  const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   if (loading) {
     return (
@@ -71,13 +68,7 @@ export default function VipPage() {
   }
   if (!data) return <AuthGate step="auth" onSuccess={refresh} />;
   if (!data.user.cardIssuedAt) {
-    return (
-      <AuthGate
-        step="issue_card"
-        userFullName={data.user.fullName}
-        onSuccess={refresh}
-      />
-    );
+    return <AuthGate step="issue_card" userFullName={data.user.fullName} onSuccess={refresh} />;
   }
 
   const basePrice = data.settings.vip_price_kzt;
@@ -138,43 +129,25 @@ export default function VipPage() {
   return (
     <AppShell balance={data.balance} cardCode={data.user.cardCode}>
       <div className="space-y-5">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-400 hover:text-white"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Назад к сообществам
-        </Link>
-
-        {/* VIP Status / Hero */}
-        <div className="relative overflow-hidden rounded-[28px] border border-amber-400/35 bg-gradient-to-br from-amber-500/20 via-[#1a150b] to-[#13161d] p-6 shadow-2xl space-y-3">
+        <h1 className="ts-title">Tifo VIP</h1>
+        <div className="ts-vip space-y-4">
           <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/20 px-3 py-1 text-xs font-extrabold text-amber-300">
             <Crown className="h-3.5 w-3.5" />
             {vipStatus === "active"
               ? "VIP АКТИВЕН"
               : vipStatus === "paused"
-              ? "VIP НА ПАУЗЕ"
-              : "TIFO SCORE VIP"}
+                ? "VIP НА ПАУЗЕ"
+                : "TIFO SCORE VIP"}
           </div>
-
-          <h1 className="text-2xl font-black tracking-tight text-white">
-            {vipStatus === "active"
-              ? "У вас активна VIP-подписка"
-              : vipStatus === "paused"
-              ? "Ваша подписка на паузе"
-              : "Клубная подписка с бонусами и подарками"}
-          </h1>
-
           {vipStatus === "active" && (
             <div className="space-y-3">
-              <p className="text-xs text-emerald-300 font-semibold">
-                Действует до {formatDate(data.user.vipExpiresAt)}. Все бонусы
-                партнёров и лестница подарков открыты!
+              <p className="text-xs text-white font-semibold">
+                Действует до {formatDate(data.user.vipExpiresAt)}. Бонусы партнёров и подарки доступны.
               </p>
               <div className="flex gap-2">
                 <Link
                   href="/rewards"
-                  className="flex-1 rounded-xl bg-amber-400 py-2.5 text-center text-xs font-extrabold text-black"
+                  className="flex-1 rounded-xl bg-[#ff601f] py-2.5 text-center text-xs font-extrabold text-black"
                 >
                   Открыть бонусы и подарки
                 </Link>
@@ -194,14 +167,14 @@ export default function VipPage() {
           {vipStatus === "paused" && (
             <div className="space-y-3">
               <p className="text-xs text-amber-200">
-                Заморожено дней: <b>{data.user.vipPausedRemainingDays}</b>. Нажмите
-                «Возобновить», чтобы снова открыть бонусы партнёров и подарки.
+                Заморожено дней: <b>{data.user.vipPausedRemainingDays}</b>. Нажмите «Возобновить», чтобы
+                снова открыть бонусы партнёров и подарки.
               </p>
               <button
                 type="button"
                 disabled={submitting}
                 onClick={() => handlePauseResume("resume")}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400 py-3 text-xs font-black text-black"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#ff601f] py-3 text-xs font-black text-black"
               >
                 <PlayCircle className="h-4 w-4" />
                 Возобновить VIP-подписку
@@ -212,61 +185,52 @@ export default function VipPage() {
           {(vipStatus === "none" || vipStatus === "expired") && (
             <>
               <div className="flex items-baseline gap-1.5">
-                <span className="text-3xl font-black text-amber-400">
-                  {priceFormatted} ₸
-                </span>
+                <span className="text-3xl font-black text-amber-400">{priceFormatted} ₸</span>
                 <span className="text-sm text-zinc-400">/ месяц</span>
               </div>
               <p className="text-xs leading-relaxed text-zinc-300">
-                Без VIP вы участвуете в просмотрах, квизах, прогнозах и рейтинге — а
-                подписка открывает бонусы от партнёров и получение подарков с
-                лестницы.
+                Получайте подарки клуба и предложения партнёров.
               </p>
             </>
           )}
         </div>
 
-        {/* Perks */}
-        <div className="space-y-2.5">
-          {VIP_PERKS.map((perk) => {
-            const Icon = perk.icon;
-            return (
-              <div
-                key={perk.title}
-                className="flex items-start gap-3.5 rounded-2xl border border-white/8 bg-[#13161d] p-4"
-              >
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-400/15 text-amber-400">
-                  <Icon className="h-5 w-5" />
-                </div>
-                <div>
-                  <div className="text-sm font-bold text-white">{perk.title}</div>
-                  <div className="mt-0.5 text-xs leading-relaxed text-zinc-400">
-                    {perk.desc}
+        <details className="ts-list p-4">
+          <summary className="cursor-pointer font-bold">Что входит в VIP</summary>
+          <div className="space-y-2.5">
+            {VIP_PERKS.map((perk) => {
+              const Icon = perk.icon;
+              return (
+                <div
+                  key={perk.title}
+                  className="flex items-start gap-3.5 rounded-2xl border border-white/8 bg-[#13161d] p-4"
+                >
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-400/15 text-amber-400">
+                    <Icon className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="text-sm font-bold text-white">{perk.title}</div>
+                    <div className="mt-0.5 text-xs leading-relaxed text-zinc-400">{perk.desc}</div>
                   </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
-
+              );
+            })}
+          </div>
+        </details>
         {/* Payment / Renewal Block */}
         {vipStatus !== "paused" && (
-          <div className="rounded-3xl border border-amber-400/25 bg-[#13161d] p-5 space-y-4">
+          <div className="rounded-3xl border border-amber-400/25 bg-[#19191c] p-5 space-y-4">
             {pendingPayment ? (
               <div className="text-center space-y-2.5 py-2">
                 <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-400/15 text-amber-300">
                   <Clock className="h-7 w-7" />
                 </div>
-                <h2 className="text-lg font-extrabold text-white">
-                  Оплата на проверке
-                </h2>
+                <h2 className="text-lg font-extrabold text-white">Оплата на проверке</h2>
                 <p className="text-xs leading-relaxed text-zinc-400">
                   Сумма:{" "}
-                  <b className="text-white">
-                    {pendingPayment.amountKzt.toLocaleString("ru-RU")} ₸
-                  </b>{" "}
-                  ({pendingPayment.months} мес.). Администратор подтвердит перевод —
-                  подписка активируется автоматически.
+                  <b className="text-white">{pendingPayment.amountKzt.toLocaleString("ru-RU")} ₸</b> (
+                  {pendingPayment.months} мес.). Администратор подтвердит перевод — подписка активируется
+                  автоматически.
                 </p>
               </div>
             ) : (
@@ -278,8 +242,9 @@ export default function VipPage() {
                       : `Оформить VIP за ${priceFormatted} ₸/мес`}
                   </h2>
                   <p className="mt-1 text-xs text-zinc-400">
-                    Выберите срок, оплатите через Kaspi (или на просмотре) и нажмите
-                    кнопку подтверждения ниже.
+                    {kaspiUrl || kaspiPhone
+                      ? "Выберите срок и оплатите через Kaspi или в баре. Затем подтвердите перевод."
+                      : "Выберите срок и отправьте заявку администратору клуба."}
                   </p>
                 </div>
 
@@ -307,9 +272,7 @@ export default function VipPage() {
                 {/* Kaspi Pay link or phone if configured in Admin */}
                 {(kaspiUrl || kaspiPhone) && (
                   <div className="rounded-2xl border border-red-500/25 bg-red-500/8 p-3.5 space-y-2.5">
-                    <div className="text-xs font-extrabold text-white">
-                      Оплата через Kaspi
-                    </div>
+                    <div className="text-xs font-extrabold text-white">Оплата через Kaspi</div>
                     {kaspiUrl && (
                       <a
                         href={kaspiUrl}
@@ -359,15 +322,15 @@ export default function VipPage() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-400 to-amber-500 py-3.5 text-sm font-black text-black shadow-lg shadow-amber-950/30 transition active:scale-[0.98] disabled:opacity-60"
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#ff601f] py-3.5 text-sm font-black text-black shadow-lg shadow-amber-950/30 transition active:scale-[0.98] disabled:opacity-60"
                 >
                   <CheckCircle2 className="h-4 w-4" />
                   <span>
                     {submitting
                       ? "Отправляем..."
                       : kaspiUrl || kaspiPhone
-                      ? `Я оплатил(а) ${totalAmount.toLocaleString("ru-RU")} ₸ — активировать`
-                      : `Хочу в VIP (${totalAmount.toLocaleString("ru-RU")} ₸)`}
+                        ? `Я оплатил(а) ${totalAmount.toLocaleString("ru-RU")} ₸`
+                        : `Хочу в VIP (${totalAmount.toLocaleString("ru-RU")} ₸)`}
                   </span>
                 </button>
               </form>
