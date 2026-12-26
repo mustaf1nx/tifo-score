@@ -53,5 +53,13 @@ body {
 .match-action[aria-pressed=true] { background: #f4f0e8; }
 
 .club-mark {width:36px;height:36px;object-fit:contain;padding:3px;background:#faf8f3;border-radius:11px;flex:none}
-.match-hero .club-mark {display:inline-block;vertical-align:middle;margin-right:7px;width:25px;height:25px;border-radius:8px}
+.community-avatar, .community-avatar .club-mark, .match-community .club-mark {
+  width:clamp(44px,13vw,54px);
+  height:clamp(44px,13vw,54px);
+  border-radius:50%;
+}
+.community-avatar .club-mark, .match-community .club-mark {padding:1px}
+.match-attendance {display:flex;align-items:stretch;gap:10px;flex-wrap:wrap}
+.match-attendance > :last-child {flex:1 1 150px;align-self:center;padding-inline:6px}
+.match-crowd {display:flex;flex:1 0 auto;justify-content:center;align-items:center;gap:5px;min-height:44px;padding:0 10px;border-radius:16px;background:#ff601f16;color:#fff2e8;font-size:14px;font-weight:650}
 .ts-pass .club-mark {justify-self:end;grid-column:2;grid-row:1}

@@ -193,7 +193,7 @@ function HomeContent() {
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <div
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl text-xs font-black tracking-tight text-white shadow-inner"
+                        className="community-avatar flex shrink-0 items-center justify-center text-xs font-black tracking-tight text-white shadow-inner"
                         style={{
                           background: `linear-gradient(135deg, ${club.accentColor}, #141720)`,
                         }}
@@ -204,10 +204,10 @@ function HomeContent() {
                         <div className="[overflow-wrap:anywhere] text-sm font-extrabold text-white">
                           {club.name}
                         </div>
-                        <div className="line-clamp-1 text-xs text-zinc-400 mt-0.5">
+                        <div className="line-clamp-2 text-xs text-zinc-400 mt-0.5">
                           {club.subtitle}
                         </div>
-                        <div className="mt-1 inline-flex items-center gap-1 text-[11px] text-zinc-500">
+                        <div className="mt-1 inline-flex items-center gap-1 text-xs text-zinc-300">
                           <Users className="h-3 w-3" />
                           <span>Участников: {club.memberCount}</span>
                         </div>

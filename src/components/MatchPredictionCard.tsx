@@ -2,7 +2,7 @@
 
 import { matchTheme } from "@/lib/clubTheme";
 import { useEffect, useState } from "react";
-import { Lock, MapPin, Minus, Plus, Sparkles } from "lucide-react";
+import { Users, ArrowRight, Lock, MapPin, Minus, Plus, Sparkles } from "lucide-react";
 
 export interface MatchItem {
   id: number;
@@ -71,8 +71,8 @@ function formatCountdown(iso: string, nowMs: number): string | null {
   const days = Math.floor(totalMin / (60 * 24));
   const hours = Math.floor((totalMin % (60 * 24)) / 60);
   const mins = totalMin % 60;
-  if (days > 0) return `${days}д ${hours}ч`;
-  if (hours > 0) return `${hours}ч ${mins}м`;
+  if (days > 0) return `${days} дн.${hours ? ` ${hours} ч` : ""}`;
+  if (hours > 0) return `${hours} ч${mins ? ` ${mins} мин` : ""}`;
   return `${Math.max(1, mins)} мин`;
 }
 
@@ -179,6 +179,9 @@ export function MatchPredictionCard({
   const score = match.homeScore != null && match.awayScore != null
     ? match.homeScore + " : " + match.awayScore : null;
   const kickoff = formatKickoff(match.kickoffAt);
+  const going = match.rsvpCount ?? 0;
+  const singular = going % 10 === 1 && going % 100 !== 11;
+  const [venue, ...address] = (match.location || "Место уточняется").split(/,\s*/);
   const heading = finished ? "Матч завершён" : live ? "В игре" : countdown ? "Через " + countdown : "Приём прогнозов закрыт";
   if (!featured && !expanded) return (
     <button type="button" onClick={() => setExpanded(true)} className="flex w-full items-center gap-3 border-t border-white/10 px-2 py-3 text-left text-sm">
@@ -190,10 +193,14 @@ export function MatchPredictionCard({
   return (
     <div className="overflow-hidden rounded-3xl border border-white/10 bg-[#17171a] shadow-xl [overflow-wrap:anywhere]">
       <div className="match-hero" style={matchTheme(visuals,match.id,match.clubId)}>
-        <div className="flex flex-wrap justify-between gap-1 text-xs font-bold">
-          <span>{visuals["club-"+match.clubId] && <img className="club-mark" alt="" src={visuals["club-"+match.clubId]}/>}{match.clubName} · {match.tournament}</span>
-          <span className="text-orange-300">{heading}</span>
+        <div className="match-community flex items-center gap-3">
+          {visuals["club-"+match.clubId] && <img className="club-mark" alt="" src={visuals["club-"+match.clubId]}/>}
+          <div>
+            <strong className="text-base font-extrabold tracking-tight">{match.clubName}</strong>
+            <p className="text-[13px] text-zinc-200 text-balance">{match.tournament.replace(/\s+([#№]\s*\d+)$/u, "\u00a0$1")}</p>
+          </div>
         </div>
+        <div className="mt-3 text-[13px] font-bold text-orange-300">{heading}</div>
         {live || finished ? (
           <>
             <div className="my-6 grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-center text-sm font-bold">
@@ -215,17 +222,23 @@ export function MatchPredictionCard({
         {!finished && <>
           <div className="flex items-center gap-2 text-sm">
             <MapPin size={20} className="shrink-0 text-orange-500"/>
-            <div className="min-w-0 flex-1 break-words"><b>{match.location || "Место уточняется"}</b>
-              <p className="text-xs text-zinc-300">{match.rsvpCount ?? 0} идут</p>
+            <div className="min-w-0 flex-1 break-words"><b className="text-base">{venue}</b>
+              {address.length > 0 && <p className="mt-0.5 text-[13px] text-zinc-300">{address.join(", ")}</p>}
             </div>
-            {match.location && <a className="py-2 font-bold text-orange-400" target="_blank" rel="noopener noreferrer" href={"https://2gis.kz/almaty/search/" + encodeURIComponent(match.location)}>2ГИС ↗</a>}
+            {match.location && <a className="shrink-0 py-2 font-bold text-orange-400" target="_blank" rel="noopener noreferrer" href={"https://2gis.kz/almaty/search/" + encodeURIComponent(match.location)}>2ГИС ↗</a>}
           </div>
+          <div className="match-attendance">
+            <span className="match-crowd" aria-live="polite">
+              <Users size={18} className="text-orange-400" aria-hidden />
+              {going ? <><b className="text-lg">{going}</b> {singular ? "идёт" : "идут"}</> : "Идут · 0"}
+            </span>
           {match.checkedInAt ? <p className="text-center text-sm text-emerald-300">✓ Посещение отмечено</p>
             : live ? <a href="/profile#qr" className="match-action">Мой QR</a>
             : <button type="button" aria-pressed={!!match.userRsvp} disabled={rsvpBusy} onClick={handleToggleRsvp} className="match-action">
               {rsvpBusy ? "Сохраняем…" : match.userRsvp ? "✓ Я приду" : "Я приду"}
               <span className="ml-3 inline-flex items-center gap-1 align-middle text-sm" aria-label={"За посещение +" + pointsAttendance}><span className="coin" aria-hidden/>+{pointsAttendance}</span>
             </button>}
+          </div>
           {rsvpError && <p role="alert">Не удалось обновить запись. Попробуйте ещё раз.</p>}
         </>}
 
@@ -298,18 +311,16 @@ export function MatchPredictionCard({
 
         {/* Prediction Section */}
         {!match.isClubMember && match.predictionOpen ? (
-          <div className="rounded-2xl border border-white/10 bg-[#0d1016] p-3.5 text-center space-y-2.5">
-            <p className="text-xs text-zinc-400">
-              Прогноз могут ставить все участники клуба — даже если смотрите матч
-              дома.
-            </p>
+          <div className="border-t border-white/10 pt-4">
+            <strong>Прогноз на матч</strong>
+            <p className="mt-1 mb-3 text-[13px] text-zinc-300">Вступите в {match.clubName}, чтобы сделать прогноз. Участвовать можно и из дома.</p>
             <button
               type="button"
               disabled={joining}
               onClick={handleQuickJoin}
-              className="w-full rounded-xl bg-white/10 py-2.5 text-xs font-bold text-white transition hover:bg-white/15 active:scale-[0.98]"
+              className="join-action flex w-full items-center justify-center gap-2 rounded-2xl bg-[#f4f0e8] p-3 text-sm font-extrabold text-black disabled:opacity-70"
             >
-              {joining ? "Вступаем..." : `Вступить в ${match.clubName} и сделать прогноз`}
+              {joining ? "Вступаем…" : "Вступить в клуб"} <ArrowRight size={17} aria-hidden />
             </button>
           </div>
         ) : match.predictionOpen ? (
