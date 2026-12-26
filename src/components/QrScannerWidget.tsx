@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Camera, CameraOff, Keyboard, Send } from "lucide-react";
+import { Camera, CameraOff, Keyboard, Send, ScanQrCode } from "lucide-react";
 
 interface QrScannerWidgetProps {
   onCodeDetected: (code: string) => Promise<void>;
@@ -119,7 +119,7 @@ export function QrScannerWidget({ onCodeDetected, busy }: QrScannerWidgetProps) 
   }
 
   return (
-    <div className="space-y-3">
+    <div className="ops-reader">
       {/* Camera viewport */}
       <div className="overflow-hidden rounded-3xl border border-white/12 bg-[#0b0d12]">
         <div
@@ -134,18 +134,8 @@ export function QrScannerWidget({ onCodeDetected, busy }: QrScannerWidgetProps) 
         )}
 
         {phase === "idle" && (
-          <div className="flex flex-col items-center justify-center px-6 py-10 text-center space-y-3">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#da291c]/15 text-[#ff453a]">
-              <Camera className="h-7 w-7" />
-            </div>
-            <div>
-              <div className="text-sm font-extrabold text-white">
-                Сканер QR-карт на входе
-              </div>
-              <div className="mt-1 text-xs text-zinc-400">
-                Непрерывное сканирование без перезагрузки страницы
-              </div>
-            </div>
+          <div className="ops-idle">
+            <ScanQrCode size={66} strokeWidth={1.4} aria-hidden/>
             <button
               type="button"
               onClick={startCamera}
@@ -191,7 +181,7 @@ export function QrScannerWidget({ onCodeDetected, busy }: QrScannerWidgetProps) 
           type="text"
           value={manualCode}
           onChange={(e) => setManualCode(e.target.value)}
-          placeholder="Вручную: TS-0001, номер (1), QR-код или телефон"
+          aria-label="Номер карты, QR-код или телефон" placeholder="Карта или телефон"
           className="w-full bg-transparent px-1 py-2 text-xs text-white placeholder:text-zinc-500 focus:outline-none"
         />
         <button

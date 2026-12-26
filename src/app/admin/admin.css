@@ -1,0 +1,652 @@
+.ops {
+  --orange: #ff601f;
+  --panel: #18181b;
+  --edge: #ffffff14;
+  min-height: 100dvh;
+  color: #f5f2ec;
+  background: #0c0c0e;
+  overflow-wrap: anywhere;
+  color-scheme: dark;
+}
+.ops h1,
+.ops-photo p,
+.ops-game h2 {
+  font:
+    700 40px/1.14 Oswald,
+    Impact,
+    sans-serif;
+  letter-spacing: -0.04em;
+}
+.ops :is(button, select, a) {
+  cursor: pointer;
+  transition:
+    background-color 0.16s,
+    color 0.16s;
+}
+.ops :disabled {
+  cursor: default;
+}
+.ops :focus-visible,
+.ops-menu:focus-within {
+  outline: 2px solid #ff894c;
+  outline-offset: 2px;
+}
+.ops svg {
+  flex-shrink: 0;
+}
+.ops :is(input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+  accent-color: var(--orange);
+}
+.ops :is(input, select, textarea):focus {
+  border-color: var(--orange);
+}
+.ops-login {
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: radial-gradient(ellipse at 24% 45%, #271810, transparent 55%), #0b0b0c;
+}
+.ops-entry {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  max-width: 960px;
+  width: 100%;
+  background: #161618;
+  box-shadow: 0 28px 80px #0006;
+  border-radius: 32px;
+  border: 1px solid var(--edge);
+  overflow: hidden;
+}
+.ops-photo {
+  padding: 36px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background:
+    linear-gradient(0deg, #080706e8, transparent 68%),
+    url("/stands.webp") 73% center/cover;
+}
+.ops-photo p {
+  font-size: clamp(52px, 6vw, 78px);
+  line-height: 1.04;
+  margin-top: 16px;
+}
+.ops-kicker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #ff8851;
+  font-size: 11px;
+  text-transform: uppercase;
+  font-weight: 800;
+  letter-spacing: 0.13em;
+}
+.ops-signin {
+  padding: 64px clamp(28px, 4vw, 54px);
+}
+.ops-signin h1 {
+  margin: 12px 0 32px;
+}
+.ops-signin form input {
+  height: 50px;
+  font-size: 16px;
+  background: #0e0e10;
+}
+.ops-pass {
+  position: relative;
+}
+.ops-pass input {
+  padding-right: 52px;
+}
+.ops-pass button {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  padding: 11px;
+  color: #bdbdc3;
+}
+.ops-signin > a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #bdbdc3;
+  margin-top: 24px;
+  font-size: 13px;
+}
+.ops [class~="bg-[#da291c]"] {
+  background: var(--orange);
+  color: #150d09;
+  box-shadow: none;
+}
+.ops [class~="bg-[#da291c]"]:hover {
+  background: #ff7d46;
+}
+.ops [class~="bg-[#13161d]"],
+.ops [class~="bg-[#161922]"] {
+  background: var(--panel);
+  border-color: var(--edge);
+}
+.ops [class~="bg-[#0b0d12]"],
+.ops [class~="bg-[#0d1016]"] {
+  background: #0f0f11;
+}
+.ops .text-zinc-500 {
+  color: #a3a3ac;
+}
+.ops [class~="text-[#ff453a]"] {
+  color: #ff8046;
+}
+.ops-top {
+  border-bottom: 1px solid var(--edge);
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: #0c0c0ef7;
+}
+.ops-top > div,
+.ops-layout {
+  max-width: 1280px;
+  margin: auto;
+  padding-inline: clamp(16px, 4vw, 56px);
+}
+.ops-top > div,
+.ops-tools,
+.ops-tools > *,
+.ops-nav button,
+.ops-heading,
+.ops-meta,
+.ops-meta > span,
+.ops-location,
+.ops-menu,
+.ops-stats span {
+  display: flex;
+  align-items: center;
+}
+.ops-top > div {
+  min-height: 74px;
+  gap: 16px;
+}
+.ops-divider {
+  height: 20px;
+  border-left: 1px solid #ffffff30;
+}
+.ops-role {
+  color: #ff8955;
+  font-size: 12px;
+  font-weight: 700;
+}
+.ops-person {
+  font-size: 13px;
+  font-weight: 600;
+  color: #bdbdc3;
+  max-width: 35%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ops-tools {
+  margin-left: auto;
+  gap: 7px;
+}
+.ops-tools > *,
+.ops-menu {
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 650;
+  background: #ffffff0c;
+  border: 1px solid var(--edge);
+  border-radius: 13px;
+  min-height: 40px;
+  min-width: 40px;
+  gap: 8px;
+}
+.ops-tools > a,
+.ops-menu {
+  padding-inline: 14px;
+}
+.ops-tools > *:hover,
+.ops-menu:hover,
+.ops-nav button:hover {
+  background: #ffffff15;
+}
+.ops-layout {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 36px;
+  padding-block: 32px 80px;
+}
+.ops-layout.compact {
+  display: block;
+  max-width: 900px;
+}
+.ops-nav {
+  position: sticky;
+  top: 100px;
+  align-self: start;
+  max-height: calc(100dvh - 115px);
+  overflow: auto;
+}
+.ops-nav button {
+  width: 100%;
+  text-align: left;
+  gap: 12px;
+  padding: 14px 12px;
+  border-radius: 14px;
+  font-size: 14px;
+  font-weight: 650;
+  color: #bababe;
+  margin-bottom: 4px;
+}
+.ops-nav button[aria-current] {
+  background: #ff631b21;
+  color: #ff7e44;
+}
+.ops-nav small {
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 8px;
+  background: #ffffff12;
+}
+.ops-heading,
+.ops-meta {
+  justify-content: space-between;
+  gap: 12px;
+}
+.ops-heading {
+  margin-bottom: 22px;
+}
+.ops-heading .ops-menu {
+  display: none;
+}
+.ops-menu {
+  position: relative;
+  flex-shrink: 0;
+}
+.ops-menu select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+.ops-menu option {
+  background: #171719;
+  color: white;
+}
+.ops-main,
+.ops-main :is(section, form, .flex > div, .grid > div) {
+  min-width: 0;
+}
+.ops-main h2:not(.ops-game h2) {
+  font-size: 19px;
+  letter-spacing: -0.02em;
+}
+.ops-main h3 {
+  font-size: 16px;
+}
+.ops-main :is(.rounded-3xl, .rounded-2xl):not(button, a) {
+  border-color: var(--edge);
+}
+.ops-stats,
+.ops-score {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin-bottom: 20px;
+}
+.ops-stats > div {
+  background: var(--panel);
+  border-radius: 18px;
+  padding: 16px;
+}
+.ops-stats span,
+.ops-stats small {
+  font-size: 13px;
+  color: #c7c7cc;
+  gap: 8px;
+}
+.ops-stats svg,
+.ops-location svg,
+.ops-game h2 span {
+  color: #ff773d;
+}
+.ops-stats strong,
+.ops-score b {
+  display: block;
+  font-size: 28px;
+  letter-spacing: -0.04em;
+  font-weight: 850;
+  color: #faf7f1;
+  font-variant-numeric: tabular-nums;
+}
+.ops-stats small {
+  font-size: 12px;
+  color: #aaaab3;
+}
+.ops-match {
+  border-radius: 24px;
+  overflow: hidden;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+}
+.ops-game {
+  padding: 22px 26px 26px;
+  background:
+    linear-gradient(90deg, #09090bec, #0a090962 58%, transparent),
+    linear-gradient(0deg, #171719, transparent 60%),
+    url("/stands.webp") center 60% / cover;
+}
+.ops-meta > span,
+.ops-location {
+  font-size: 14px;
+  font-weight: 550;
+  gap: 8px;
+}
+.ops-meta .ops-menu {
+  background: #111114de;
+  border-color: #ffffff30;
+}
+.ops-game h2 {
+  font-size: clamp(26px, 3.1vw, 40px);
+  margin: 20px 0 14px;
+  text-shadow: 0 2px 10px black;
+  max-width: 85%;
+}
+.ops-location {
+  color: #dfdeda;
+  font-weight: 450;
+}
+.ops-score {
+  display: flex;
+  gap: 0;
+  margin: 0;
+  padding: 16px 0;
+}
+.ops-score span {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: #bdbdc4;
+  font-size: 14px;
+}
+.ops-score span + span {
+  border-left: 1px solid #ffffff1a;
+}
+.ops-scan {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: 16px;
+  align-items: start;
+}
+.ops-scan.partner {
+  display: block;
+}
+.ops-reader,
+.ops-feed > div {
+  background: var(--panel);
+  padding: 20px;
+  border-radius: 23px;
+  border: 1px solid var(--edge);
+}
+.ops-reader > div:first-child {
+  border: 0;
+  background: transparent;
+}
+.ops-idle {
+  display: grid;
+  justify-items: center;
+  gap: 20px;
+  padding-top: 12px;
+  background: radial-gradient(ellipse at center, #ff601f11, transparent 70%);
+}
+.ops-idle > svg {
+  color: var(--orange);
+}
+.ops-idle button {
+  width: 100%;
+  justify-content: center;
+}
+.ops-reader form {
+  margin-top: 12px;
+  padding: 5px;
+  background: #0f0f11 !important;
+}
+.ops-reader form input {
+  font-size: 13px;
+}
+.ops-reader form button {
+  min-height: 39px;
+}
+.ops-feed > div {
+  min-height: 246px;
+}
+.ops-feed h3 {
+  border-bottom: 1px solid var(--edge);
+  padding-bottom: 14px;
+}
+.ops-feed > div > div.text-center {
+  margin: 44px auto;
+  max-width: 215px;
+  font-size: 14px;
+}
+.ops-feed .flex {
+  flex-wrap: wrap;
+}
+.ops-feed .flex > span {
+  white-space: normal;
+}
+.ops-main [class~="text-[10px]"],
+.ops-main [class~="text-[11px]"] {
+  font-size: 12px;
+}
+.ops-main form input:not([type="checkbox"]),
+.ops-main select {
+  border-radius: 12px;
+}
+@media (max-width: 980px) {
+  .ops-layout {
+    display: block;
+    max-width: 840px;
+    padding-top: 20px;
+  }
+  .ops-top > div {
+    max-width: 840px;
+  }
+  .ops-nav {
+    display: none;
+  }
+  .ops-heading .ops-menu {
+    display: flex;
+  }
+  .ops h1 {
+    font-size: 34px;
+  }
+  .ops-heading {
+    margin-bottom: 16px;
+  }
+  .ops-tools span {
+    display: none;
+  }
+  .ops-tools > a {
+    padding: 0;
+  }
+}
+@media (max-width: 740px) {
+  .ops-login {
+    display: flex;
+    padding: 16px;
+    align-items: center;
+    justify-content: center;
+  }
+  .ops-entry {
+    display: block;
+    max-width: 430px;
+    border-radius: 24px;
+  }
+  .ops-photo {
+    padding: 22px;
+    height: 145px;
+    background-position:
+      center,
+      center,
+      center 56%;
+  }
+  .ops-photo > div,
+  .ops-person {
+    display: none;
+  }
+  .ops-signin {
+    padding: 24px;
+  }
+  .ops-signin h1 {
+    margin-bottom: 20px;
+  }
+  .ops-top > div {
+    min-height: 64px;
+    gap: 8px;
+  }
+  .ops-top .ts-logo {
+    width: 80px;
+  }
+  .ops-tools {
+    gap: 5px;
+  }
+  .ops-tools > * {
+    min-width: 37px;
+    min-height: 38px;
+  }
+  .ops-role {
+    font-size: 11px;
+  }
+  .ops-score span {
+    flex-direction: column;
+    gap: 0;
+    font-size: 12px;
+  }
+  .ops-score b {
+    font-size: 23px;
+  }
+  .ops-score {
+    padding: 10px 0;
+  }
+  .ops-game {
+    padding: 16px;
+  }
+  .ops-meta {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .ops-meta > span,
+  .ops-location {
+    font-size: 12px;
+  }
+  .ops-meta .ops-menu {
+    font-size: 12px;
+    padding: 0 9px;
+    min-height: 36px;
+  }
+  .ops-game h2 {
+    margin-top: 18px;
+    max-width: none;
+  }
+  .ops-stats {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 7px;
+  }
+  .ops-stats > div {
+    padding: 12px;
+  }
+  .ops-stats strong {
+    font-size: 23px;
+  }
+  .ops-scan {
+    display: block;
+  }
+  .ops-reader,
+  .ops-feed > div {
+    padding: 14px;
+  }
+  .ops-feed {
+    margin-top: 14px;
+  }
+  .ops-reader form input {
+    font-size: 16px;
+  }
+  .ops-main :is(input, select, textarea) {
+    font-size: 16px;
+  }
+  .ops-main .flex:not(.ops-reader *):not(:has(input[type="radio"])) {
+    flex-wrap: wrap;
+  }
+  .ops-main .flex > input:not([type="radio"]):not([type="checkbox"]):not([type="number"]) {
+    flex: 1 1 55%;
+  }
+  .ops-main .flex > .ops-search {
+    flex: 1 1 100%;
+  }
+  .ops-main .flex > input:is([type="checkbox"], [type="radio"]) {
+    flex: none;
+  }
+  .ops-main input[type="datetime-local"] {
+    width: 100%;
+  }
+  .ops-main .grid-cols-3 {
+    grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
+  }
+}
+@media (max-width: 420px) {
+  .ops-divider,
+  .ops-role,
+  .ops-reader form > svg {
+    display: none;
+  }
+  .ops-reader form input {
+    font-size: 16px;
+  }
+  .ops-reader form button {
+    padding-inline: 10px;
+  }
+  .ops .ops-heading h1 {
+    font-size: 29px;
+  }
+  .ops .ops-heading .ops-menu {
+    padding-inline: 10px;
+  }
+  .ops-meta > span {
+    max-width: 47%;
+  }
+  .ops-game {
+    background-position:
+      center,
+      center,
+      65% center;
+  }
+}
+
+.ops-main .flex:has(> input[type="radio"]) {
+  flex-wrap: nowrap;
+}
+.ops-main .ops-search {
+  min-width: 190px;
+}
+.ops-main .flex:has(> input[aria-label^="Голы"]) input {
+  flex: 1;
+  max-width: 116px;
+}
+.ops-main .flex:has(> input[aria-label^="Голы"]) button {
+  min-width: min(100%, 185px);
+}
+
+@media (max-width: 740px) {
+  .ops-main .flex:has(> input[aria-label^="Голы"]) button {
+    flex-basis: 100%;
+  }
+  .ops-main .flex:has(> input[aria-label^="Голы"]) input {
+    max-width: none;
+  }
+}

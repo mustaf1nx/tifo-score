@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import "./admin.css";
 import Link from "next/link";
 import {
   AlertTriangle,
+  ChevronDown, CalendarDays, MapPin, ScanLine, Eye, EyeOff,
   ArrowLeft,
   BarChart3,
   CheckCircle2,
@@ -18,7 +20,6 @@ import {
   Lock,
   LogOut,
   Plus,
-  QrCode,
   RefreshCw,
   Search,
   Settings,
@@ -248,6 +249,7 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<AdminOverview | null>(null);
   const [loginUsername, setLoginUsername] = useState("admin");
+  const [showPassword, setShowPassword] = useState(false);
   const [pin, setPin] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loggingIn, setLoggingIn] = useState(false);
@@ -323,6 +325,7 @@ export default function AdminPage() {
     try {
       const res = await fetch("/api/admin/overview", { cache: "no-store" });
       if (res.status === 401 || res.status === 403) {
+        setTab("scanner");
         setData(null);
         return;
       }
@@ -387,6 +390,7 @@ export default function AdminPage() {
         return;
       }
       setPin("");
+      setShowPassword(false);
       await loadOverview();
     } finally {
       setLoggingIn(false);
@@ -395,6 +399,8 @@ export default function AdminPage() {
 
   async function handleLogout() {
     await fetch("/api/admin/logout", { method: "POST" });
+    setTab("scanner");
+    setShowPassword(false);
     setData(null);
   }
 
@@ -772,36 +778,24 @@ export default function AdminPage() {
   // Strict Admin Auth Gate (Checklist #6)
   if (!data) {
     return (
-      <div className="min-h-dvh bg-[#0a0b0e] text-white flex flex-col items-center justify-center px-5 py-8">
-        <div className="w-full max-w-sm space-y-5">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-400 hover:text-white"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            На сайт болельщиков
-          </Link>
-
-          <div className="rounded-3xl border border-white/10 bg-[#13161d] p-6 shadow-2xl space-y-5">
-            <div className="text-center space-y-2">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#da291c]/15 text-[#ff453a]">
-                <Shield className="h-6 w-6" />
-              </div>
-              <h1 className="text-xl font-extrabold">Админ-панель Tifo Score</h1>
-              <p className="text-xs text-zinc-400">
-                Доступ к QR-сканеру, расчёту счёта и управлению участниками
-                защищён PIN-кодом администратора.
-              </p>
-            </div>
-
+      <main className="ops ops-login">
+        <div className="ops-entry">
+          <section className="ops-photo" aria-label="Tifo Score">
+            <span className="ts-logo" />
+            <div><span className="ops-kicker">Tifo Score · Команда</span>
+            <p>За кулисами<br/>матча</p></div>
+          </section>
+          <section className="ops-signin">
+            <div className="ops-kicker"><Shield size={15}/> Для сотрудников</div>
+            <h1>Вход в админку</h1>
             <form onSubmit={handleLogin} className="space-y-4">
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-zinc-300">
-                  Логин сотрудника
+                <label htmlFor="employee" className="mb-1.5 block text-xs font-semibold text-zinc-300">
+                  Логин
                 </label>
                 <input
                   type="text"
-                  autoComplete="username"
+                  id="employee" autoComplete="username"
                   required
                   value={loginUsername}
                   onChange={(e) => setLoginUsername(e.target.value)}
@@ -811,11 +805,10 @@ export default function AdminPage() {
               </div>
 
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-zinc-300">
+                <label htmlFor="pass" className="mb-1.5 block text-xs font-semibold text-zinc-300">
                   Пароль
                 </label>
-                <input
-                  type="password"
+                <div className="ops-pass"><input id="pass" type={showPassword ? "text" : "password"}
                   autoComplete="current-password"
                   required
                   value={pin}
@@ -823,6 +816,7 @@ export default function AdminPage() {
                   placeholder="Введите пароль"
                   className="w-full rounded-xl border border-white/10 bg-[#0b0d12] px-4 py-3 text-sm font-semibold text-white focus:border-[#da291c] focus:outline-none"
                 />
+                <button type="button" aria-label={showPassword?"Скрыть пароль":"Показать пароль"} onClick={()=>setShowPassword(v=>!v)}>{showPassword?<EyeOff size={19}/>:<Eye size={19}/>}</button></div>
               </div>
 
               {loginError && (
@@ -836,12 +830,13 @@ export default function AdminPage() {
                 disabled={loggingIn}
                 className="w-full rounded-2xl bg-[#da291c] py-3.5 text-sm font-bold text-white shadow-lg shadow-red-950/40 transition active:scale-[0.98] disabled:opacity-60"
               >
-                {loggingIn ? "Проверяем..." : "Войти как администратор"}
+                {loggingIn ? "Проверяем..." : "Войти"}
               </button>
             </form>
-          </div>
+            <Link href="/"><ArrowLeft size={16}/> На сайт болельщиков</Link>
+          </section>
         </div>
-      </div>
+      </main>
     );
   }
 
@@ -860,62 +855,43 @@ export default function AdminPage() {
   const isOwner = role === "owner";
   const isPartner = role === "partner";
 
+  const sections = [
+    {id:"scanner", label:isPartner?"Проверка VIP":"QR-сканер", icon:ScanLine, count:0},
+    {id:"matches", label:"Матчи и счёт", icon:Trophy, count:0},
+    {id:"users", label:"Участники", icon:Users, count:data.users.length},
+    {id:"rewards", label:"Подарки и партнёры", icon:Gift, count:data.stats.pendingGiftsCount},
+    {id:"quizzes", label:"Квизы", icon:HelpCircle, count:0},
+    {id:"analytics", label:"Аналитика", icon:BarChart3, count:0},
+    {id:"ledger", label:"Журнал", icon:History, count:0},
+    {id:"settings", label:"VIP и правила", icon:Settings, count:data.stats.pendingPaymentsCount}
+  ] as const;
+  const current = sections.find(item=>item.id===tab) ?? sections[0];
+  const openSection = (id:typeof tab) => {
+    setTab(id);
+    window.scrollTo(0,0);
+  };
+  const roleName = isOwner ? "Владелец" : isPartner ? "Партнёр" : "Сканер";
+  const stats = [
+    ["Участники",data.stats.totalUsers, "С картой · "+data.stats.cardsIssued,Users],
+    ["Отметки",activeMatch?.checkin_count ?? data.stats.activeCheckins, "На входе",ScanLine],
+    ["Прогнозы",activeMatch?.prediction_count ?? data.stats.totalPredictions, "На матч", Trophy],
+    ["VIP",data.stats.activeVipCount,"Заявки · "+data.stats.vipIntentCount,Crown]
+  ] as const;
   return (
-    <div className="min-h-dvh bg-[#0a0b0e] text-[#f4f6fa] pb-16">
-      {/* Header */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0a0b0e]/95 backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-3xl items-center justify-between px-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#da291c] text-white">
-              <Shield className="h-4 w-4" />
-            </div>
-            <div>
-              <div className="text-sm font-extrabold leading-none">
-                TIFO ADMIN
-              </div>
-              <div className="text-[10px] text-zinc-400 mt-0.5">
-                {data.currentAdmin?.displayName || data.currentAdmin?.username} ·{" "}
-                {isOwner ? "Владелец" : isPartner ? "Партнёр" : "Сканер"}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={loadOverview}
-              className="rounded-xl border border-white/10 bg-[#13161d] p-2 text-zinc-300 hover:text-white"
-              title="Обновить данные"
-            >
-              <RefreshCw className="h-4 w-4" />
-            </button>
-            {isOwner && (
-              <>
-                <a
-                  href="/api/admin/backup"
-                  className="hidden sm:inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#13161d] px-3 py-2 text-xs font-bold text-zinc-200 hover:text-white"
-                  title="Скачать резервную копию базы"
-                >
-                  <Database className="h-3.5 w-3.5" />
-                  Бэкап
-                </a>
-                <a
-                  href={`/api/admin/export?matchId=${selectedMatchId}`}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-500"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">CSV итоги</span>
-                </a>
-              </>
-            )}
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="rounded-xl border border-white/10 bg-[#13161d] p-2 text-zinc-400 hover:text-white"
-              title="Выйти из админки"
-            >
-              <LogOut className="h-4 w-4" />
-            </button>
+    <div className="ops ops-dashboard">
+      <header className="ops-top">
+        <div>
+          <Link href="/" className="ts-logo" aria-label="Tifo Score · На сайт"/>
+          <span className="ops-divider"/>
+          <span className="ops-role">{roleName}</span>
+          {data.currentAdmin?.displayName !== roleName && <span className="ops-person">{data.currentAdmin?.displayName || data.currentAdmin?.username}</span>}
+          <div className="ops-tools">
+            <button onClick={loadOverview} title="Обновить данные" aria-label="Обновить данные"><RefreshCw size={17}/></button>
+            {isOwner && <>
+              <a href="/api/admin/backup" title="Скачать резервную копию базы" aria-label="Скачать резервную копию базы"><Database size={17}/><span>Бэкап</span></a>
+              <a href={`/api/admin/export?matchId=${selectedMatchId}`} title="Скачать итоги матча" aria-label="Скачать итоги матча"><Download size={17}/><span>CSV</span></a>
+            </>}
+            <button onClick={handleLogout} title="Выйти из админки" aria-label="Выйти из админки"><LogOut size={17}/></button>
           </div>
         </div>
       </header>
@@ -938,7 +914,7 @@ export default function AdminPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4 backdrop-blur-sm">
           <form
             onSubmit={handleSubmitAdjustModal}
-            className="w-full max-w-sm rounded-3xl border border-white/15 bg-[#13161d] p-5 space-y-4 shadow-2xl"
+            className="w-full max-w-sm max-h-[90dvh] overflow-y-auto rounded-3xl border border-white/15 bg-[#13161d] p-5 space-y-4 shadow-2xl"
           >
             <div>
               <h3 className="text-base font-extrabold text-white">
@@ -1011,91 +987,25 @@ export default function AdminPage() {
         </div>
       )}
 
-      <main className="mx-auto max-w-3xl px-4 pt-4 space-y-5">
-        {/* Top KPI Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          <div className="rounded-2xl border border-white/8 bg-[#13161d] p-3.5">
-            <div className="text-[11px] text-zinc-400">Участников</div>
-            <div className="mt-1 text-2xl font-black text-white">
-              {data.stats.totalUsers}
-            </div>
-            <div className="text-[10px] text-zinc-500">
-              С картой: {data.stats.cardsIssued}
-            </div>
+      <div className={isOwner?"ops-layout":"ops-layout compact"}>
+        {isOwner && <nav className="ops-nav" aria-label="Разделы админки">
+          {sections.map(({id,label,icon:Icon,count})=>
+            <button key={id} aria-current={tab===id?"page":undefined} onClick={()=>openSection(id)}>
+              <Icon size={19}/>{label}{count>0 && <small>{count}</small>}
+            </button>)}
+        </nav>}
+        <main className="ops-main">
+          <div className="ops-heading">
+            <h1>{current.label}</h1>
+            {isOwner && <label className="ops-menu">Разделы <ChevronDown size={16}/>
+              <select aria-label="Разделы админки" value={tab} onChange={e=>openSection(e.target.value as typeof tab)}>
+                {sections.map(({id,label,count})=><option value={id} key={id}>{label}{count?" · "+count:""}</option>)}
+              </select>
+            </label>}
           </div>
-          <div className="rounded-2xl border border-emerald-500/20 bg-[#13161d] p-3.5">
-            <div className="text-[11px] text-zinc-400">Отметок на входе</div>
-            <div className="mt-1 text-2xl font-black text-emerald-400">
-              {activeMatch?.checkin_count ?? data.stats.activeCheckins}
-            </div>
-            <div className="text-[10px] text-zinc-500">по текущему матчу</div>
-          </div>
-          <div className="rounded-2xl border border-sky-500/20 bg-[#13161d] p-3.5">
-            <div className="text-[11px] text-zinc-400">Прогнозов</div>
-            <div className="mt-1 text-2xl font-black text-sky-400">
-              {activeMatch?.prediction_count ?? data.stats.totalPredictions}
-            </div>
-            <div className="text-[10px] text-zinc-500">на выбранный матч</div>
-          </div>
-          <div className="rounded-2xl border border-amber-400/25 bg-[#13161d] p-3.5">
-            <div className="text-[11px] text-zinc-400">VIP (акт. / заявки)</div>
-            <div className="mt-1 text-2xl font-black text-amber-400">
-              {data.stats.activeVipCount} / {data.stats.vipIntentCount}
-            </div>
-            <div className="text-[10px] text-zinc-500">
-              Подарков ждут: {data.stats.pendingGiftsCount}
-            </div>
-          </div>
-        </div>
-
-        {/* Navigation Tabs */}
-        <div className="flex gap-1.5 overflow-x-auto pb-1">
-          {(isOwner
-            ? [
-                { id: "scanner", label: "QR-сканер", icon: QrCode },
-                { id: "matches", label: "Матчи и счёт", icon: Trophy },
-                { id: "users", label: `Участники (${data.users.length})`, icon: Users },
-                {
-                  id: "rewards",
-                  label:
-                    data.stats.pendingGiftsCount > 0
-                      ? `Подарки (${data.stats.pendingGiftsCount})`
-                      : "Подарки и партнёры",
-                  icon: Gift,
-                },
-                { id: "quizzes", label: "Квизы", icon: HelpCircle },
-                { id: "analytics", label: "Аналитика", icon: BarChart3 },
-                { id: "ledger", label: "Журнал", icon: History },
-                {
-                  id: "settings",
-                  label:
-                    data.stats.pendingPaymentsCount > 0
-                      ? `VIP и правила (${data.stats.pendingPaymentsCount})`
-                      : "VIP и правила",
-                  icon: Settings,
-                },
-              ]
-            : [{ id: "scanner", label: "QR-сканер", icon: QrCode }]
-          ).map((item) => {
-            const Icon = item.icon;
-            const active = tab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setTab(item.id as typeof tab)}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-bold transition ${
-                  active
-                    ? "bg-[#da291c] text-white shadow"
-                    : "border border-white/8 bg-[#13161d] text-zinc-400 hover:text-white"
-                }`}
-              >
-                <Icon className="h-4 w-4" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
+          {isOwner && tab==="analytics" && <div className="ops-stats">
+            {stats.map(([label,value,note,Icon])=><div key={label}><span><Icon size={16}/>{label}</span><strong>{value}</strong><small>{note}</small></div>)}
+          </div>}
 
         {/* TAB 1: QR SCANNER (owner / scanner / partner) */}
         {tab === "scanner" && (
@@ -1106,23 +1016,28 @@ export default function AdminPage() {
                 активность VIP-подписки и зафиксировать использование скидки.
               </div>
             ) : (
-              <div className="rounded-2xl border border-white/10 bg-[#13161d] p-3.5">
-                <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-                  Матч для отметки посещения
-                </label>
-                <select
-                  value={selectedMatchId}
-                  onChange={(e) => setSelectedMatchId(Number(e.target.value))}
-                  className="w-full rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-sm font-semibold text-white focus:border-[#da291c] focus:outline-none"
-                >
-                  {data.matches.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.home_team} — {m.away_team} ({m.club_name}) · отмечено:{" "}
-                      {m.checkin_count} · RSVP: {m.rsvp_count ?? 0}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <section className="ops-match">
+                <div className="ops-game">
+                  <div className="ops-meta">
+                    {activeMatch && <span><CalendarDays size={15}/>{formatTs(activeMatch.kickoff_at)} · Алматы</span>}
+                    <label className="ops-menu">Выбрать матч <ChevronDown size={15}/>
+                      <select disabled={!data.matches.length || scanBusy} aria-label="Матч для отметки посещения" value={selectedMatchId}
+                        onChange={e=>{setSelectedMatchId(Number(e.target.value));setScanBanner(null)}}>
+                        {data.matches.map(m=><option key={m.id} value={m.id}>{formatTs(m.kickoff_at)} · {m.home_team} — {m.away_team} · {m.club_name}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                  {activeMatch ? <>
+                    <h2>{activeMatch.home_team} <span>—</span> {activeMatch.away_team}</h2>
+                    <div className="ops-location"><MapPin size={16}/>{activeMatch.location || activeMatch.club_name}</div>
+                  </> : <h2>Нет доступных матчей</h2>}
+                </div>
+                {activeMatch && <div className="ops-score">
+                  {isOwner && <span><b>{activeMatch.rsvp_count ?? 0}</b>Собираются</span>}
+                  <span><b>{activeMatch.checkin_count}</b>На входе</span>
+                  {isOwner && <span><b>{activeMatch.prediction_count}</b>Прогнозы</span>}
+                </div>}
+              </section>
             )}
 
             {isPartner && partnerResult && (
@@ -1227,16 +1142,18 @@ export default function AdminPage() {
               </div>
             )}
 
+            <div className={isPartner?"ops-scan partner":"ops-scan"}>
             <QrScannerWidget onCodeDetected={handleScan} busy={scanBusy} />
+            {!isPartner && <div className="ops-feed">
 
             {/* Recent Checkins Feed */}
             <div className="rounded-3xl border border-white/10 bg-[#13161d] p-4 space-y-3">
               <h3 className="text-sm font-extrabold text-white">
-                Последние отметки на входе
+                Последние отметки
               </h3>
               {data.recentCheckins.length === 0 ? (
                 <div className="py-6 text-center text-xs text-zinc-500">
-                  Пока никто не отсканирован.
+                  Отметки появятся после первого сканирования
                 </div>
               ) : (
                 <div className="divide-y divide-white/8">
@@ -1293,6 +1210,8 @@ export default function AdminPage() {
                   })}
                 </div>
               )}
+            </div>
+            </div>}
             </div>
           </div>
         )}
@@ -1454,15 +1373,14 @@ export default function AdminPage() {
                   {/* Final Score Input */}
                   <div className="rounded-2xl border border-white/8 bg-[#0b0d12] p-3.5 space-y-3">
                     <div className="text-xs font-bold text-zinc-300">
-                      Итоговый счёт (автоначисление: +{data.settings.points_exact_score}{" "}
-                      за точный счёт вместо +{data.settings.points_outcome} за исход)
+                      Итоговый счёт · +{data.settings.points_exact_score} за точный счёт, +{data.settings.points_outcome} за исход
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <input
                         type="number"
                         min={0}
                         max={25}
-                        placeholder={m.home_team.slice(0, 10)}
+                        aria-label={"Голы · "+m.home_team} placeholder="0"
                         value={inp.home}
                         onChange={(e) =>
                           setScoreInputs((prev) => ({
@@ -1477,7 +1395,7 @@ export default function AdminPage() {
                         type="number"
                         min={0}
                         max={25}
-                        placeholder={m.away_team.slice(0, 10)}
+                        aria-label={"Голы · "+m.away_team} placeholder="0"
                         value={inp.away}
                         onChange={(e) =>
                           setScoreInputs((prev) => ({
@@ -1573,13 +1491,13 @@ export default function AdminPage() {
         {tab === "users" && (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
-              <div className="relative flex-1 min-w-[200px]">
+              <div className="relative flex-1 ops-search">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
                 <input
                   type="text"
                   value={userQuery}
                   onChange={(e) => setUserQuery(e.target.value)}
-                  placeholder="Поиск по ФИО, телефону или № карты..."
+                  placeholder="Имя, телефон или карта"
                   className="w-full rounded-xl border border-white/10 bg-[#13161d] py-2.5 pl-9 pr-3 text-xs text-white placeholder:text-zinc-500 focus:border-[#da291c] focus:outline-none"
                 />
               </div>
@@ -1671,7 +1589,7 @@ export default function AdminPage() {
                       <div className="flex flex-wrap items-center justify-end gap-2.5">
                         <div className="text-right">
                           <div className="text-base font-black text-amber-300">
-                            {u.balance} б.
+                            <span className="inline-flex items-center gap-1"><span className="coin" aria-hidden/>{u.balance}<span className="sr-only"> монет</span></span>
                           </div>
                         </div>
 
@@ -1901,7 +1819,7 @@ export default function AdminPage() {
                   Правила начисления баллов
                 </h2>
                 <p className="text-xs text-zinc-400">
-                  Значения хранятся в базе и меняются без переделки сайта.
+                  Новые правила действуют после сохранения.
                 </p>
               </div>
 
@@ -2236,6 +2154,7 @@ export default function AdminPage() {
           </div>
         )}
       </main>
+      </div>
     </div>
   );
 }
