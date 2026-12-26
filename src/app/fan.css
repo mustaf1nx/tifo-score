@@ -582,7 +582,7 @@
 }
 .vip-guide footer svg {flex:none;color:#ff8248}
 .vip-guide footer small {font-size:12px;margin-top:1px}
-.vip-guide footer b {display:flex;align-items:center;gap:5px;margin-left:auto;font-size:16px}
+.vip-guide footer b {flex:none;white-space:nowrap;display:flex;align-items:center;gap:5px;margin-left:auto;font-size:16px}
 @media(max-width:360px){
   .vip-guide li>a,.vip-guide li>div {gap:8px;grid-template-columns:32px minmax(0,1fr) auto}
   .vip-symbol {height:32px}

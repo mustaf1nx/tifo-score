@@ -30,7 +30,7 @@ const VIP_PERKS = [
   {
     icon: Gift,
     title: "Подарки за монеты",
-    desc: "Копите монеты и выбирайте подарки с отметкой «Только VIP».",
+    desc: "Копите монеты и выбирайте подарки с отметкой «Только VIP».",
     href: "/rewards",
   },
   {
@@ -214,7 +214,7 @@ export default function VipPage() {
           {data.birthday.bonusPoints > 0 && (
             <footer>
               <Cake size={19} aria-hidden />
-              <span>Бонус ко дню рождения<small>Для всех участников</small></span>
+              <span>Бонус ко дню рождения<small>Для всех участников</small></span>
               <b><span className="coin" aria-hidden />+{data.birthday.bonusPoints}<span className="sr-only"> монет</span></b>
             </footer>
           )}
