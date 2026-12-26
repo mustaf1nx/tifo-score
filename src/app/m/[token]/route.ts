@@ -10,11 +10,15 @@ export async function GET(
   const { token } = await context.params;
   const cleanToken = (token || "").trim();
 
-  const url = new URL(request.url);
-  const origin = url.origin;
+  // Keep redirects on the public HTTPS origin behind Railway's reverse proxy.
+  const redirect = (location: "/" | "/profile" | "/?error=invalid_link") =>
+    new NextResponse(null, {
+      status: 307,
+      headers: { Location: location, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" },
+    });
 
   if (!cleanToken || cleanToken.length < 16) {
-    return NextResponse.redirect(`${origin}/?error=invalid_link`);
+    return redirect("/?error=invalid_link");
   }
 
   const user = await queryOne<UserRecord>(
@@ -23,7 +27,7 @@ export async function GET(
   );
 
   if (!user) {
-    return NextResponse.redirect(`${origin}/?error=invalid_link`);
+    return redirect("/?error=invalid_link");
   }
 
   await createMemberSession(user.id, {
@@ -32,5 +36,5 @@ export async function GET(
   });
 
   const target = user.card_issued_at ? "/profile" : "/";
-  return NextResponse.redirect(`${origin}${target}`);
+  return redirect(target);
 }
