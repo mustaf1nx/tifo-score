@@ -32,6 +32,7 @@ export interface MatchItem {
     id: number;
     candidates: string[];
     isOpen: boolean;
+    votingStarted: boolean;
     pointsReward: number;
     myVote: number | null;
     counts: number[] | null;
@@ -226,7 +227,15 @@ export function MatchPredictionCard({
         </>}
 
         {/* MOTM Voting */}
-        {match.motmPoll && (
+        {match.motmPoll && !match.motmPoll.votingStarted && (
+          <div className="flex items-center gap-2 rounded-2xl border border-amber-400/20 bg-[#0d1016] px-3.5 py-2.5 text-xs text-zinc-300">
+            <Lock className="h-4 w-4 shrink-0 text-amber-300" />
+            <span>
+              Голосование за игрока матча откроется после финального свистка
+            </span>
+          </div>
+        )}
+        {match.motmPoll?.votingStarted && (
           <div className="rounded-2xl border border-amber-400/20 bg-[#0d1016] p-3.5 space-y-2.5">
             <div className="flex items-center justify-between text-xs">
               <span className="font-extrabold text-amber-300">

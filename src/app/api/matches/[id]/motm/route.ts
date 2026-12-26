@@ -30,15 +30,18 @@ export async function POST(
         club_id: number;
         home_team: string;
         away_team: string;
+        match_status: string;
       }>(
-        `SELECT p.*, m.club_id, m.home_team, m.away_team
+        `SELECT p.*, m.club_id, m.home_team, m.away_team, m.status AS match_status
          FROM motm_polls p
          JOIN matches m ON m.id = p.match_id
-         WHERE p.match_id = $1`,
+         WHERE p.match_id = $1
+         FOR SHARE OF p`,
         [matchId]
       );
       const poll = pollRes.rows[0];
       if (!poll) throw new Error("NOT_FOUND");
+      if (poll.match_status !== "finished") throw new Error("NOT_STARTED");
       if (!poll.is_open) throw new Error("CLOSED");
       if (playerIndex >= poll.candidates_json.length) throw new Error("INVALID_PLAYER");
 
@@ -78,6 +81,12 @@ export async function POST(
     const code = err instanceof Error ? err.message : "";
     if (code === "NOT_FOUND") {
       return NextResponse.json({ error: "Голосование не найдено" }, { status: 404 });
+    }
+    if (code === "NOT_STARTED") {
+      return NextResponse.json(
+        { error: "Голосование откроется после финального свистка" },
+        { status: 403 }
+      );
     }
     if (code === "CLOSED") {
       return NextResponse.json({ error: "Голосование закрыто" }, { status: 403 });

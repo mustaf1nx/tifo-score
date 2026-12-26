@@ -273,7 +273,7 @@ export default function AdminPage() {
     homeTeam: "",
     awayTeam: "",
     tournament: "Премьер-лига",
-    location: "Просмотр United of Almaty (Алматы)",
+    location: "Бар «Профсоюз», Алматы, ул. Досмухамедова 68б",
     kickoffAt: "2027-01-03T21:30:00+05:00",
   });
 
@@ -302,6 +302,7 @@ export default function AdminPage() {
     recorded: boolean;
   } | null>(null);
   const [motmDraft, setMotmDraft] = useState<Record<number, string>>({});
+  const [locationDraft, setLocationDraft] = useState<Record<number, string>>({});
   const [settingsSaved, setSettingsSaved] = useState(false);
   const [toast, setToast] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [adjustModal, setAdjustModal] = useState<{
@@ -430,8 +431,28 @@ export default function AdminPage() {
     }
   }
 
+  async function handleSaveLocation(matchId: number, location: string) {
+    if (!location.trim()) {
+      notify("err", "Укажите место просмотра");
+      return;
+    }
+    const res = await fetch(`/api/admin/matches/${matchId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ location }),
+    });
+    if (!res.ok) {
+      const json = await res.json().catch(() => ({}));
+      notify("err", json.error || "Не удалось сохранить место просмотра");
+      return;
+    }
+    notify("ok", "Место просмотра сохранено");
+    await loadOverview();
+  }
+
   async function handleSaveMotm(matchId: number) {
-    const raw = (motmDraft[matchId] ?? "").trim();
+    const saved = data?.matches.find((m) => m.id === matchId)?.motm_poll?.candidates;
+    const raw = (motmDraft[matchId] ?? saved?.join(", ") ?? "").trim();
     const candidates = raw.split(",").map((s) => s.trim()).filter(Boolean);
     const res = await fetch(`/api/admin/matches/${matchId}/motm`, {
       method: "POST",
@@ -443,7 +464,7 @@ export default function AdminPage() {
       notify("err", json.error || "Ошибка MOTM");
       return;
     }
-    notify("ok", "Голосование «Игрок матча» запущено!");
+    notify("ok", "Список игроков сохранён. Голосование откроется после ввода итогового счёта");
     await loadOverview();
   }
 
@@ -621,12 +642,17 @@ export default function AdminPage() {
     userId: number,
     action: "activate" | "extend" | "pause" | "resume" | "cancel"
   ) {
-    await fetch(`/api/admin/users/${userId}/vip`, {
+    const res = await fetch(`/api/admin/users/${userId}/vip`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action, days: 30 }),
     });
-    notify("ok", "Статус VIP обновлён");
+    if (!res.ok) {
+      const json = await res.json().catch(() => ({}));
+      notify("err", json.error || "Не удалось обновить VIP");
+      return;
+    }
+    notify("ok", action === "cancel" ? "VIP снят" : "Статус VIP обновлён");
     await loadOverview();
   }
 
@@ -1345,6 +1371,16 @@ export default function AdminPage() {
                     }
                     className="rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-xs text-white"
                   />
+                  <input
+                    type="text"
+                    maxLength={140}
+                    placeholder="Место просмотра: бар и адрес"
+                    value={newMatch.location}
+                    onChange={(e) =>
+                      setNewMatch({ ...newMatch, location: e.target.value })
+                    }
+                    className="rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-xs text-white sm:col-span-2"
+                  />
                 </div>
                 <button
                   type="submit"
@@ -1463,6 +1499,32 @@ export default function AdminPage() {
                     </div>
                   </div>
 
+                  {/* Viewing location */}
+                  <div className="rounded-2xl border border-white/8 bg-[#0b0d12] p-3.5 space-y-2">
+                    <div className="text-xs font-bold text-zinc-300">Место просмотра</div>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        maxLength={140}
+                        placeholder="Бар и адрес"
+                        value={locationDraft[m.id] ?? m.location}
+                        onChange={(e) =>
+                          setLocationDraft((prev) => ({ ...prev, [m.id]: e.target.value }))
+                        }
+                        className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#13161d] px-3 py-2 text-xs text-white"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleSaveLocation(m.id, locationDraft[m.id] ?? m.location)
+                        }
+                        className="shrink-0 rounded-xl bg-white/10 px-3.5 py-2 text-xs font-bold text-white hover:bg-white/15"
+                      >
+                        Сохранить
+                      </button>
+                    </div>
+                  </div>
+
                   {/* MOTM Poll Editor */}
                   <div className="rounded-2xl border border-amber-400/20 bg-[#0b0d12] p-3.5 space-y-2">
                     <div className="flex items-center justify-between text-xs font-bold text-amber-300">
@@ -1476,7 +1538,7 @@ export default function AdminPage() {
                     <div className="flex gap-2">
                       <input
                         type="text"
-                        placeholder="Игроки через запятую (напр. Бруну, Гарначо, Онана)"
+                        placeholder="Игроки через запятую (напр. Бруну, Мейну, Рашфорд)"
                         value={
                           motmDraft[m.id] ??
                           (m.motm_poll ? m.motm_poll.candidates.join(", ") : "")
@@ -1491,7 +1553,7 @@ export default function AdminPage() {
                         onClick={() => handleSaveMotm(m.id)}
                         className="shrink-0 rounded-xl bg-amber-400 px-3.5 py-2 text-xs font-extrabold text-black"
                       >
-                        {m.motm_poll ? "Обновить" : "Запустить"}
+                        {m.motm_poll ? "Обновить" : "Сохранить"}
                       </button>
                     </div>
                   </div>
@@ -1606,7 +1668,7 @@ export default function AdminPage() {
                         )}
                       </div>
 
-                      <div className="flex items-center gap-2.5">
+                      <div className="flex flex-wrap items-center justify-end gap-2.5">
                         <div className="text-right">
                           <div className="text-base font-black text-amber-300">
                             {u.balance} б.
@@ -1639,6 +1701,25 @@ export default function AdminPage() {
                             title="Активировать VIP на 30 дней"
                           >
                             +30д VIP
+                          </button>
+                        )}
+
+                        {(u.vipStatus === "active" || u.vipStatus === "paused") && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  `Снять VIP у «${u.fullName}»? Оставшиеся дни сгорят.`
+                                )
+                              ) {
+                                handleUserVip(u.id, "cancel");
+                              }
+                            }}
+                            className="rounded-xl border border-red-500/30 bg-red-500/10 px-2.5 py-2 text-[11px] font-bold text-red-300 hover:bg-red-500/20"
+                            title="Снять VIP полностью"
+                          >
+                            Снять VIP
                           </button>
                         )}
 

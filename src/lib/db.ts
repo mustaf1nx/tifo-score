@@ -1,6 +1,8 @@
 import { Pool, PoolClient, QueryResult, QueryResultRow } from "pg";
 import { hashPassword } from "./password";
 
+export const DEFAULT_VIEWING_LOCATION = "Бар «Профсоюз», Алматы, ул. Досмухамедова 68б";
+
 const globalForPg = globalThis as unknown as {
   __tifoPgPool?: Pool;
   __tifoSchemaPromise?: Promise<void>;
@@ -453,12 +455,19 @@ async function initSchemaAndSeed(pool: Pool): Promise<void> {
             "Манчестер Юнайтед",
             "Ноттингем Форест",
             "Премьер-лига · Просмотр #1",
-            "Просмотр United of Almaty (Алматы)",
+            DEFAULT_VIEWING_LOCATION,
             "2026-12-27T21:30:00+05:00",
           ]
         );
       }
     }
+
+    // Matches created before the bar was known still carry the old placeholder text
+    await client.query(
+      `UPDATE matches SET location = $1
+       WHERE status <> 'finished' AND location = 'Просмотр United of Almaty (Алматы)'`,
+      [DEFAULT_VIEWING_LOCATION]
+    );
 
     // Seed initial Gift Ladder
     const giftCnt = await client.query<{ cnt: string }>(`SELECT COUNT(*)::text AS cnt FROM gifts`);
