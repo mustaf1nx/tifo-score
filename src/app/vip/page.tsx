@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Cake,
@@ -50,12 +50,25 @@ function formatDate(iso: string | null): string {
   }).format(new Date(iso));
 }
 
+const money = (n: number) => n.toLocaleString("ru-RU") + " ₸";
+const period = (m: number) => m + " " + (m === 1 ? "месяц" : m < 5 ? "месяца" : "месяцев");
+
 export default function VipPage() {
   const { data, loading, refresh } = useMe();
   const [months, setMonths] = useState(1);
   const [referenceNote, setReferenceNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [feedback, setFeedback] = useState("");
+  const [copyState, setCopyState] = useState("");
+  const [submitted, setSubmitted] = useState<{ amountKzt: number; months: number } | null>(null);
+  const termKey = "vip-term-" + data?.user.id;
+  useEffect(() => {
+    if (!data) return;
+    try {
+      const saved = Number(sessionStorage.getItem(termKey));
+      if ([1, 3, 6].includes(saved)) setMonths(saved);
+    } catch {}
+  }, [termKey, data]);
 
   if (loading) {
     return (
@@ -73,13 +86,16 @@ export default function VipPage() {
   const totalAmount = basePrice * months;
   const priceFormatted = basePrice.toLocaleString("ru-RU");
   const vipStatus = data.user.vipStatus;
-  const pendingPayment = data.pendingVipPayment;
+  const pending = data.pendingVipPayment ?? submitted;
   const kaspiUrl = data.settings.kaspi_pay_url;
   const kaspiPhone = data.settings.kaspi_phone;
 
+  const hasKaspi = !!(kaspiUrl || kaspiPhone);
+
   async function handleSubmitPayment(e: React.FormEvent) {
     e.preventDefault();
-    setFeedback(null);
+    if (submitting || pending) return;
+    setFeedback("");
     setSubmitting(true);
     try {
       const res = await fetch("/api/vip", {
@@ -94,15 +110,20 @@ export default function VipPage() {
       });
       const json = await res.json();
       if (!res.ok) {
-        setFeedback({ type: "err", text: json.error || "Ошибка отправки" });
+        setFeedback(json.error || "Не удалось отправить заявку.");
+        if (res.status === 409) await refresh();
         return;
       }
-      setFeedback({
-        type: "ok",
-        text: "Заявка об оплате отправлена! Администратор проверит перевод и активирует VIP.",
-      });
+      setSubmitted({ months, amountKzt: json.amountKzt });
+      try {
+        sessionStorage.removeItem(termKey);
+      } catch {}
       setReferenceNote("");
       await refresh();
+    } catch {
+      setFeedback(
+        "Не удалось проверить статус. Обновите страницу перед повторной отправкой. Повторно переводить деньги не нужно.",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -194,150 +215,170 @@ export default function VipPage() {
         </div>
 
         <section className="vip-guide" aria-labelledby="vip-guide-title">
-          <h2 id="vip-guide-title">Что входит в <span>VIP</span></h2>
+          <h2 id="vip-guide-title">
+            Что входит в <span>VIP</span>
+          </h2>
           <ul>
             {VIP_PERKS.map(({ icon: Icon, title, desc, href }) => {
               const content = (
                 <>
-                  <span className="vip-symbol"><Icon size={21} strokeWidth={1.8} aria-hidden /></span>
-                  <span><strong>{title}</strong><small>{desc}</small></span>
+                  <span className="vip-symbol">
+                    <Icon size={21} strokeWidth={1.8} aria-hidden />
+                  </span>
+                  <span>
+                    <strong>{title}</strong>
+                    <small>{desc}</small>
+                  </span>
                   {href && <ChevronRight size={18} aria-hidden />}
                 </>
               );
               return (
-                <li key={title}>
-                  {href ? <Link href={href}>{content}</Link> : <div>{content}</div>}
-                </li>
+                <li key={title}>{href ? <Link href={href}>{content}</Link> : <div>{content}</div>}</li>
               );
             })}
           </ul>
           {data.birthday.bonusPoints > 0 && (
             <footer>
               <Cake size={19} aria-hidden />
-              <span>Бонус ко дню рождения<small>Для всех участников</small></span>
-              <b><span className="coin" aria-hidden />+{data.birthday.bonusPoints}<span className="sr-only"> монет</span></b>
+              <span>
+                Бонус ко дню рождения<small>Для всех участников</small>
+              </span>
+              <b>
+                <span className="coin" aria-hidden />+{data.birthday.bonusPoints}
+                <span className="sr-only"> монет</span>
+              </b>
             </footer>
           )}
         </section>
-        {/* Payment / Renewal Block */}
         {vipStatus !== "paused" && (
-          <div className="rounded-3xl border border-amber-400/25 bg-[#19191c] p-5 space-y-4">
-            {pendingPayment ? (
-              <div className="text-center space-y-2.5 py-2">
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-400/15 text-amber-300">
-                  <Clock className="h-7 w-7" />
-                </div>
-                <h2 className="text-lg font-extrabold text-white">Оплата на проверке</h2>
-                <p className="text-xs leading-relaxed text-zinc-400">
-                  Сумма:{" "}
-                  <b className="text-white">{pendingPayment.amountKzt.toLocaleString("ru-RU")} ₸</b> (
-                  {pendingPayment.months} мес.). Администратор подтвердит перевод — подписка активируется
-                  автоматически.
+          <section className="vip-guide vip-checkout" aria-label="Оформление VIP">
+            {pending ? (
+              <div role="status" className="vip-review">
+                <span className="vip-symbol">
+                  <Clock size={21} />
+                </span>
+                <h2>{hasKaspi ? "Оплата на проверке" : "Заявка отправлена"}</h2>
+                <strong>
+                  {money(pending.amountKzt)} · {period(pending.months)}
+                </strong>
+                <p>
+                  {hasKaspi ? "Заявка отправлена." : "Уточните способ оплаты у администратора."} После
+                  подтверждения платежа VIP {vipStatus === "active" ? "продлится" : "активируется"}.
                 </p>
+                <p>Повторно платить не нужно.</p>
+                <button type="button" className="vip-submit" onClick={() => window.location.reload()}>
+                  Обновить статус
+                </button>
               </div>
             ) : (
-              <form onSubmit={handleSubmitPayment} className="space-y-4">
-                <div>
-                  <h2 className="text-base font-extrabold text-white">
-                    {vipStatus === "active"
-                      ? "Продлить VIP-подписку"
-                      : `Оформить VIP за ${priceFormatted} ₸/мес`}
-                  </h2>
-                  <p className="mt-1 text-xs text-zinc-400">
-                    {kaspiUrl || kaspiPhone
-                      ? "Выберите срок и оплатите через Kaspi или в баре. Затем подтвердите перевод."
-                      : "Выберите срок и отправьте заявку администратору клуба."}
-                  </p>
-                </div>
-
-                {/* Period selector */}
-                <div className="grid grid-cols-3 gap-2">
-                  {[1, 3, 6].map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => setMonths(m)}
-                      className={`rounded-xl border p-2.5 text-center transition ${
-                        months === m
-                          ? "border-amber-400 bg-amber-400/15 text-white"
-                          : "border-white/10 bg-[#0b0d12] text-zinc-400"
-                      }`}
-                    >
-                      <div className="text-xs font-black">{m} мес.</div>
-                      <div className="mt-0.5 text-[11px] font-bold text-amber-300">
-                        {(basePrice * m).toLocaleString("ru-RU")} ₸
-                      </div>
-                    </button>
-                  ))}
-                </div>
-
-                {/* Kaspi Pay link or phone if configured in Admin */}
-                {(kaspiUrl || kaspiPhone) && (
-                  <div className="rounded-2xl border border-red-500/25 bg-red-500/8 p-3.5 space-y-2.5">
-                    <div className="text-xs font-extrabold text-white">Оплата через Kaspi</div>
-                    {kaspiUrl && (
-                      <a
-                        href={kaspiUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#f14635] py-2.5 text-xs font-extrabold text-white hover:bg-[#ff5645]"
+              <form onSubmit={handleSubmitPayment}>
+                <h2>
+                  {vipStatus === "active" ? "Продлить" : "Оформить"} <span>VIP</span>
+                </h2>
+                <fieldset disabled={submitting}>
+                  <legend>
+                    <i>1</i>Выберите срок
+                  </legend>
+                  <div className="vip-terms">
+                    {[1, 3, 6].map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        aria-pressed={months === m}
+                        onClick={() => {
+                          setMonths(m);
+                          setFeedback("");
+                          try {
+                            sessionStorage.setItem(termKey, String(m));
+                          } catch {}
+                        }}
                       >
-                        <span>Открыть Kaspi Pay ({totalAmount.toLocaleString("ru-RU")} ₸)</span>
-                        <ExternalLink className="h-3.5 w-3.5" />
+                        {period(m)}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="vip-total" aria-live="polite">
+                    <span>{hasKaspi ? "К оплате" : "Стоимость"}</span>
+                    <strong>{money(totalAmount)}</strong>
+                  </div>
+                </fieldset>
+                {hasKaspi && (
+                  <div className="vip-transfer">
+                    <h3>
+                      <i>2</i>Оплатите через Kaspi
+                    </h3>
+                    {kaspiUrl && (
+                      <a href={kaspiUrl} target="_blank" rel="noopener noreferrer" className="vip-kaspi">
+                        Открыть Kaspi <ExternalLink size={17} />
                       </a>
                     )}
                     {kaspiPhone && (
-                      <button
-                        type="button"
-                        onClick={() => navigator.clipboard?.writeText(kaspiPhone)}
-                        className="flex w-full items-center justify-between rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-xs text-zinc-200"
-                      >
-                        <span>
-                          Перевод на номер: <b className="text-white">{kaspiPhone}</b>
-                        </span>
-                        <Copy className="h-3.5 w-3.5 text-zinc-400" />
-                      </button>
+                      <>
+                        <p>
+                          {kaspiUrl
+                            ? "Или переведите по номеру"
+                            : "Переведите указанную сумму по номеру"}
+                        </p>
+                        <button
+                          type="button"
+                          className="vip-number"
+                          onClick={async () => {
+                            try {
+                              await navigator.clipboard.writeText(kaspiPhone);
+                              setCopyState("Скопировано");
+                            } catch {
+                              setCopyState("Выделите и скопируйте номер вручную");
+                            }
+                          }}
+                        >
+                          <b>{kaspiPhone}</b>
+                          <Copy size={17} />
+                        </button>
+                        {copyState && <p role="status">{copyState}</p>}
+                      </>
                     )}
+                    <p>Проверьте сумму в Kaspi. После оплаты вернитесь на эту страницу.</p>
                   </div>
                 )}
-
-                <input
-                  type="text"
-                  value={referenceNote}
-                  onChange={(e) => setReferenceNote(e.target.value)}
-                  placeholder="Комментарий: имя отправителя или пожелание (необязательно)"
-                  className="w-full rounded-xl border border-white/10 bg-[#0b0d12] px-3.5 py-2.5 text-xs text-white placeholder:text-zinc-500 focus:border-amber-400 focus:outline-none"
-                />
-
-                {feedback && (
-                  <div
-                    className={`rounded-xl px-3.5 py-2.5 text-xs font-semibold border ${
-                      feedback.type === "ok"
-                        ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-200"
-                        : "border-red-500/35 bg-red-500/12 text-red-200"
-                    }`}
-                  >
-                    {feedback.text}
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#ff601f] py-3.5 text-sm font-black text-black shadow-lg shadow-amber-950/30 transition active:scale-[0.98] disabled:opacity-60"
-                >
-                  <CheckCircle2 className="h-4 w-4" />
-                  <span>
+                <div className="vip-confirm">
+                  <h3>
+                    <i>{hasKaspi ? 3 : 2}</i>
+                    {hasKaspi ? "Сообщите об оплате" : "Оставьте заявку"}
+                  </h3>
+                  <p>
+                    {hasKaspi
+                      ? "После оплаты в Kaspi или в баре нажмите кнопку ниже. Администратор сверит платёж."
+                      : "Уточните способ оплаты у администратора клуба."}
+                  </p>
+                  <details>
+                    <summary>Добавить комментарий</summary>
+                    <input
+                      type="text"
+                      maxLength={200}
+                      disabled={submitting}
+                      aria-label="Комментарий для администратора"
+                      placeholder="Например, имя отправителя"
+                      value={referenceNote}
+                      onChange={(e) => setReferenceNote(e.target.value)}
+                    />
+                  </details>
+                  {feedback && (
+                    <p className="vip-message" role="alert">
+                      {feedback}
+                    </p>
+                  )}
+                  <button type="submit" disabled={submitting} className="vip-submit">
+                    <CheckCircle2 size={18} />
                     {submitting
-                      ? "Отправляем..."
-                      : kaspiUrl || kaspiPhone
-                        ? `Я оплатил(а) ${totalAmount.toLocaleString("ru-RU")} ₸`
-                        : `Хочу в VIP (${totalAmount.toLocaleString("ru-RU")} ₸)`}
-                  </span>
-                </button>
+                      ? "Отправляем…"
+                      : hasKaspi
+                        ? "Я оплатил(а) " + money(totalAmount)
+                        : "Отправить заявку"}
+                  </button>
+                </div>
               </form>
             )}
-          </div>
+          </section>
         )}
       </div>
     </AppShell>

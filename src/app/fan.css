@@ -587,3 +587,29 @@
   .vip-guide li>a,.vip-guide li>div {gap:8px;grid-template-columns:32px minmax(0,1fr) auto}
   .vip-symbol {height:32px}
 }
+
+.vip-checkout {padding-bottom:20px}
+.vip-checkout form>div,.vip-checkout fieldset {padding-top:17px;min-width:0}
+.vip-checkout form>div {border-top:1px solid #ffffff16;margin-top:17px}
+.vip-checkout legend,.vip-checkout h3 {display:flex;align-items:center;gap:9px;font-weight:750;font-size:15px}
+.vip-checkout legend {float:left;width:100%;margin-bottom:13px}
+.vip-checkout i {display:grid;place-items:center;width:24px;height:24px;flex:none;font:700 13px system-ui;background:#ffc13c1a;color:#ffcf58;border-radius:100%}
+.vip-terms {clear:both;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.vip-terms button {font-size:clamp(12px,3.3vw,14px);padding:8px 2px;min-height:44px;font-weight:700;border-radius:13px;background:#ffffff09;border:1px solid #ffffff14}
+.vip-terms button[aria-pressed=true] {border-color:#ffcf58;background:#ffc13c16;color:#ffda78}
+.vip-total,.vip-number {display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-top:14px}
+.vip-total span {color:#d6d5da;font-size:14px}
+.vip-total strong {font-size:24px;font-variant-numeric:tabular-nums;letter-spacing:-.6px}
+.vip-kaspi,.vip-submit {display:flex;align-items:center;justify-content:center;gap:8px;border-radius:15px;width:100%;font-size:15px;font-weight:800;min-height:50px;padding:10px;margin-top:14px}
+.vip-kaspi {background:#ed4233;color:#fff}
+.vip-submit {background:#f4f0e8;color:#151515}
+.vip-checkout button {cursor:pointer}
+.vip-checkout button:disabled {opacity:.65;cursor:wait}
+.vip-checkout p {margin-top:10px;font-size:13px;color:#d3d2d6;line-height:1.45}
+.vip-number {margin-top:5px;color:#ffcf58;padding:10px 13px;background:#ffffff08;border-radius:12px;width:100%;min-height:44px}
+.vip-number b {user-select:text;-webkit-user-select:text}
+.vip-checkout summary {cursor:pointer;padding:12px 0 4px;font-size:13px;font-weight:650;color:#ffcf58}
+.vip-checkout input {display:block;width:100%;min-width:0;padding:12px 10px;border-radius:12px;font-size:16px;margin-top:8px;background:#0b0b0e}
+.vip-checkout .vip-message {color:#ffa68f}
+.vip-review .vip-symbol {width:38px;margin-bottom:14px}
+.vip-review strong {color:#ffcf58;margin-top:12px}
