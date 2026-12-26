@@ -12,7 +12,8 @@ import {
   Gift,
   PauseCircle,
   PlayCircle,
-  Sparkles,
+  Ticket,
+  ChevronRight,
   Tag,
 } from "lucide-react";
 import { useMe } from "@/lib/useMe";
@@ -22,23 +23,20 @@ import { AuthGate } from "@/components/AuthGate";
 const VIP_PERKS = [
   {
     icon: Tag,
-    title: "Бонусы и скидки от партнёров",
-    desc: "Скидки в барах-партнёрах, кофейнях и магазинах футбольной атрибутики.",
+    title: "Скидки у партнёров",
+    desc: "Откройте VIP-предложения баров, кофеен и магазинов.",
+    href: "/rewards?tab=partners",
   },
   {
     icon: Gift,
-    title: "Лестница подарков за баллы",
-    desc: "Получайте мерч, бесплатные напитки, клубные шарфы и футболки за активность.",
+    title: "Подарки за монеты",
+    desc: "Копите монеты и выбирайте подарки с отметкой «Только VIP».",
+    href: "/rewards",
   },
   {
-    icon: Cake,
-    title: "Подарок на день рождения",
-    desc: "Дополнительные баллы и поздравление от клуба в ваш день рождения.",
-  },
-  {
-    icon: Sparkles,
-    title: "Приоритет на просмотрах и квизах",
-    desc: "Ранний доступ к брони столов на большие матчи и закрытые розыгрыши.",
+    icon: Ticket,
+    title: "Ранняя бронь столиков",
+    desc: "Бронируйте места на большие матчи раньше других и участвуйте в закрытых розыгрышах.",
   },
 ];
 
@@ -195,28 +193,32 @@ export default function VipPage() {
           )}
         </div>
 
-        <details className="ts-list p-4">
-          <summary className="cursor-pointer font-bold">Что входит в VIP</summary>
-          <div className="space-y-2.5">
-            {VIP_PERKS.map((perk) => {
-              const Icon = perk.icon;
+        <section className="vip-guide" aria-labelledby="vip-guide-title">
+          <h2 id="vip-guide-title">Что входит в <span>VIP</span></h2>
+          <ul>
+            {VIP_PERKS.map(({ icon: Icon, title, desc, href }) => {
+              const content = (
+                <>
+                  <span className="vip-symbol"><Icon size={21} strokeWidth={1.8} aria-hidden /></span>
+                  <span><strong>{title}</strong><small>{desc}</small></span>
+                  {href && <ChevronRight size={18} aria-hidden />}
+                </>
+              );
               return (
-                <div
-                  key={perk.title}
-                  className="flex items-start gap-3.5 rounded-2xl border border-white/8 bg-[#13161d] p-4"
-                >
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-400/15 text-amber-400">
-                    <Icon className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <div className="text-sm font-bold text-white">{perk.title}</div>
-                    <div className="mt-0.5 text-xs leading-relaxed text-zinc-400">{perk.desc}</div>
-                  </div>
-                </div>
+                <li key={title}>
+                  {href ? <Link href={href}>{content}</Link> : <div>{content}</div>}
+                </li>
               );
             })}
-          </div>
-        </details>
+          </ul>
+          {data.birthday.bonusPoints > 0 && (
+            <footer>
+              <Cake size={19} aria-hidden />
+              <span>Бонус ко дню рождения<small>Для всех участников</small></span>
+              <b><span className="coin" aria-hidden />+{data.birthday.bonusPoints}<span className="sr-only"> монет</span></b>
+            </footer>
+          )}
+        </section>
         {/* Payment / Renewal Block */}
         {vipStatus !== "paused" && (
           <div className="rounded-3xl border border-amber-400/25 bg-[#19191c] p-5 space-y-4">

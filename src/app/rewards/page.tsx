@@ -47,6 +47,9 @@ export default function RewardsPage() {
     loadRewards().catch(() => setNotice("Не удалось обновить каталог")),
   );
   const [tab, setTab] = useState<"gifts" | "partners">("gifts");
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("tab") === "partners") setTab("partners");
+  }, []);
   const [gifts, setGifts] = useState<GiftItem[]>([]);
   const [bonuses, setBonuses] = useState<PartnerBonusItem[]>([]);
   const [claimingId, setClaimingId] = useState<number | null>(null);
