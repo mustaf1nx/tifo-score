@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Gift, HelpCircle, Home, Trophy, User, Shield } from "lucide-react";
+import { Gift, HelpCircle, QrCode, Home, Trophy, User, Shield } from "lucide-react";
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -14,7 +14,7 @@ export function AppShell({ children, balance = 0 }: AppShellProps) {
   const pathname = usePathname();
 
   const navItems = [
-    { href: "/", label: "Клубы", icon: Home },
+    { href: "/", label: "Матчи", icon: Home },
     { href: "/quizzes", label: "Квизы", icon: HelpCircle },
     { href: "/rewards", label: "Бонусы", icon: Gift },
     { href: "/leaderboard", label: "Рейтинг", icon: Trophy },
@@ -25,42 +25,24 @@ export function AppShell({ children, balance = 0 }: AppShellProps) {
     <div className="min-h-dvh bg-[#0a0b0e] text-[#f4f6fa] flex flex-col">
       {/* Sticky Top Header */}
       <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0a0b0e]/90 backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-md items-center justify-between px-4">
-          <Link href="/" className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-[#da291c] to-[#8f160d] font-black text-sm tracking-tighter text-white shadow-lg shadow-red-950/40">
-              TS
-            </div>
-            <div>
-              <div className="text-sm font-extrabold tracking-tight leading-none">
-                TIFO SCORE
-              </div>
-              <div className="text-[10px] font-medium text-zinc-400 tracking-wide uppercase mt-0.5">
-                Fan Club Platform
-              </div>
-            </div>
+        <div className="mx-auto flex min-h-16 flex-wrap gap-y-2 py-2 max-w-md items-center justify-between px-4">
+          <Link href="/" aria-label="Tifo Score" className="h-8 w-24 bg-[url('/tifo.webp')] bg-contain bg-left bg-no-repeat" />
+          <Link href="/rewards" className="ml-auto mr-2 flex items-center gap-1 rounded-full border border-amber-400/25 bg-amber-400/10 px-2 py-1 text-sm font-bold text-amber-200">
+            <span className="coin" aria-hidden />{balance}<span className="sr-only"> монет</span>
           </Link>
-
-          <div className="flex items-center gap-2">
-            <Link
-              href="/profile"
-              className="flex items-center gap-1.5 rounded-full border border-white/12 bg-[#161922] px-3 py-1.5 text-xs font-semibold text-white transition active:scale-95 hover:border-white/25"
-            >
-              <span className="text-amber-400 font-bold">{balance} б.</span>
-              <span className="h-3 w-px bg-white/15" />
-              <User className="h-3.5 w-3.5 text-zinc-300" />
-              <span>Профиль</span>
-            </Link>
-          </div>
+          <Link href="/profile#qr" className="flex items-center gap-1 rounded-full bg-white/10 px-3 py-2 text-xs font-bold">
+            <QrCode size={17}/> Мой QR
+          </Link>
         </div>
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto w-full max-w-md flex-1 px-4 pt-4 pb-24">
+      <main className="mx-auto w-full max-w-md flex-1 px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))]">
         {children}
       </main>
 
       {/* Bottom Mobile Navigation (5 tabs) */}
-      <nav className="fixed bottom-0 left-0 right-0 z-30 border-t border-white/10 bg-[#0d0f14]/95 backdrop-blur-lg">
+      <nav className="fixed pb-[env(safe-area-inset-bottom)] bottom-0 left-0 right-0 z-30 border-t border-white/10 bg-[#0d0f14]/95 backdrop-blur-lg">
         <div className="mx-auto grid max-w-md grid-cols-5 px-1.5 py-1.5">
           {navItems.map((item) => {
             const Icon = item.icon;
@@ -73,7 +55,7 @@ export function AppShell({ children, balance = 0 }: AppShellProps) {
                   active
                     ? item.href === "/rewards"
                       ? "text-amber-400"
-                      : "text-[#ff453a]"
+                      : "text-[#ff601f]"
                     : "text-zinc-400 hover:text-zinc-200"
                 }`}
               >

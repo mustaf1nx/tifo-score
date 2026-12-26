@@ -1,13 +1,13 @@
 "use client";
 
-import { useState, Suspense } from "react";
+import { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   Check,
   ChevronRight,
   Crown,
-  QrCode,
+  Flame,
   Users,
 } from "lucide-react";
 import { useMe } from "@/lib/useMe";
@@ -24,7 +24,21 @@ function HomeContent() {
 
   const { data, loading, refresh } = useMe();
   const [togglingClubId, setTogglingClubId] = useState<number | null>(null);
-  const [matchTab, setMatchTab] = useState<"upcoming" | "finished">("upcoming");
+  const [matchTab, setMatchTab] = useState<"upcoming" | "finished" | null>(null);
+
+  const signedIn = !!data;
+  useEffect(() => {
+    if (!signedIn) return;
+    const update = () => {
+      if (!document.hidden) void refresh().catch(() => {});
+    };
+    const timer = window.setInterval(update, 60000);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [signedIn, refresh]);
 
   if (loading) {
     return (
@@ -78,32 +92,89 @@ function HomeContent() {
   return (
     <AppShell balance={data.balance} cardCode={data.user.cardCode}>
       <div className="space-y-5">
-        {/* Quick Card Banner */}
-        <Link
-          href="/profile"
-          className="flex items-center justify-between rounded-2xl border border-white/10 bg-gradient-to-r from-[#da291c]/20 via-[#161922] to-[#161922] p-3.5 transition active:scale-[0.99]"
-        >
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#da291c] text-white shadow-md shadow-red-950/50">
-              <QrCode className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="text-xs font-bold text-white">
-                Моя карта {data.user.cardCode}
+        {/* Matches & Predictions */}
+        {data.matches.length > 0 && (() => {
+          const upcoming = data.matches.filter((m) => m.status !== "finished").sort((a,b) => Number(b.status === "live") - Number(a.status === "live"));
+          const finished = data.matches.filter((m) => m.status === "finished").reverse();
+          const today = (date: Date) => date.toLocaleDateString("en-CA", { timeZone: "Asia/Almaty" });
+          const latest = finished[0];
+          const showResult = latest && today(new Date(latest.kickoffAt)) === today(new Date())
+            && !upcoming.some(m => m.status === "live" || today(new Date(m.kickoffAt)) === today(new Date()));
+          const tab = !finished.length ? "upcoming" : !upcoming.length ? "finished"
+            : matchTab ?? (showResult ? "finished" : "upcoming");
+          const shown = tab === "upcoming" ? upcoming : finished;
+          return (
+            <section className="space-y-3">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <h2 className="text-3xl font-black tracking-tight text-white">
+                  Матчи
+                </h2>
+                {finished.length > 0 && upcoming.length > 0 ? (
+                  <div className="inline-flex rounded-xl bg-[#13161d] p-0.5 border border-white/10 text-[11px] font-bold">
+                    <button
+                      type="button"
+                      onClick={() => setMatchTab("upcoming")}
+                      className={`rounded-lg px-2.5 py-1 ${
+                        tab === "upcoming"
+                          ? "bg-[#f4f0e8] text-black"
+                          : "text-zinc-400"
+                      }`}
+                    >
+                      Ближайшие
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMatchTab("finished")}
+                      className={`rounded-lg px-2.5 py-1 ${
+                        tab === "finished"
+                          ? "bg-[#f4f0e8] text-black"
+                          : "text-zinc-400"
+                      }`}
+                    >
+                      Результаты
+                    </button>
+                  </div>
+                ) : (
+                  null
+                )}
               </div>
-              <div className="text-[11px] text-zinc-400">
-                Показать QR на входе · {data.balance} баллов
+
+              <div className="space-y-3">
+                {shown.map((m, index) => (
+                  <div key={m.id}>
+                  <MatchPredictionCard
+                    featured={index === 0}
+                    match={m}
+                    pointsAttendance={data.settings.points_attendance}
+                    pointsOutcome={data.settings.points_outcome}
+                    pointsExact={data.settings.points_exact_score}
+                    onJoinClub={handleToggleClub}
+                    onSaved={refresh}
+                  />
+                  {index === 0 && data.settings.streak_enabled && (
+                    <section className="mt-4 rounded-3xl bg-[#19191c] p-4 text-sm">
+                      <div className="flex items-center gap-2 font-bold">
+                        <Flame size={18} color="#ff611f" /> Серия посещений
+                        <span className="ml-auto">{data.streak}</span>
+                      </div>
+                      <div className="my-2 flex gap-1" aria-hidden>
+                        {[1,2,3,4,5].map(n => <i key={n} className={n <= data.streak ? "h-1.5 flex-1 rounded bg-orange-500" : "h-1.5 flex-1 rounded bg-white/15"} />)}
+                      </div>
+                      <p className="text-xs text-zinc-300">3 подряд ×{data.settings.streak_3_multiplier} · 5 подряд ×{data.settings.streak_5_multiplier}</p>
+                    </section>
+                  )}
+                  </div>
+                ))}
               </div>
-            </div>
-          </div>
-          <ChevronRight className="h-5 w-5 text-zinc-400" />
-        </Link>
+            </section>
+          );
+        })()}
 
         {/* Communities Section (Primary requirement from TZ Page 2) */}
         <section className="space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-extrabold tracking-tight text-white">
-              Сообщества клубов
+              Клубы
             </h2>
             <span className="text-xs text-zinc-400">
               Выберите свой клуб
@@ -118,10 +189,10 @@ function HomeContent() {
                   key={club.id}
                   className="rounded-2xl border border-white/10 bg-[#13161d] p-4 transition hover:border-white/15"
                 >
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
                       <div
-                        className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-xs font-black tracking-tight text-white shadow-inner"
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl text-xs font-black tracking-tight text-white shadow-inner"
                         style={{
                           background: `linear-gradient(135deg, ${club.accentColor}, #141720)`,
                         }}
@@ -129,7 +200,7 @@ function HomeContent() {
                         {club.badgeText}
                       </div>
                       <div className="min-w-0">
-                        <div className="truncate text-sm font-extrabold text-white">
+                        <div className="[overflow-wrap:anywhere] text-sm font-extrabold text-white">
                           {club.name}
                         </div>
                         <div className="line-clamp-1 text-xs text-zinc-400 mt-0.5">
@@ -146,10 +217,10 @@ function HomeContent() {
                       type="button"
                       disabled={busy}
                       onClick={() => handleToggleClub(club.id)}
-                      className={`shrink-0 rounded-xl px-4 py-2.5 text-xs font-bold transition active:scale-95 disabled:opacity-60 ${
+                      className={`shrink-0 rounded-xl px-2 py-2.5 text-xs font-bold transition active:scale-95 disabled:opacity-60 ${
                         club.joined
                           ? "border border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-                          : "bg-[#da291c] text-white shadow-md shadow-red-950/40 hover:bg-[#e83426]"
+                          : "bg-[#ff601f] text-black shadow-md shadow-red-950/40 hover:bg-[#e83426]"
                       }`}
                     >
                       {busy ? (
@@ -168,69 +239,6 @@ function HomeContent() {
             })}
           </div>
         </section>
-
-        {/* Matches & Predictions */}
-        {data.matches.length > 0 && (() => {
-          const upcoming = data.matches.filter((m) => m.status !== "finished");
-          const finished = data.matches.filter((m) => m.status === "finished");
-          const shown =
-            matchTab === "upcoming"
-              ? upcoming.length > 0
-                ? upcoming
-                : finished
-              : finished;
-          return (
-            <section className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-base font-extrabold tracking-tight text-white">
-                  Матчи и прогнозы
-                </h2>
-                {finished.length > 0 && upcoming.length > 0 ? (
-                  <div className="inline-flex rounded-xl bg-[#13161d] p-0.5 border border-white/10 text-[11px] font-bold">
-                    <button
-                      type="button"
-                      onClick={() => setMatchTab("upcoming")}
-                      className={`rounded-lg px-2.5 py-1 ${
-                        matchTab === "upcoming"
-                          ? "bg-[#da291c] text-white"
-                          : "text-zinc-400"
-                      }`}
-                    >
-                      Ближайшие ({upcoming.length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setMatchTab("finished")}
-                      className={`rounded-lg px-2.5 py-1 ${
-                        matchTab === "finished"
-                          ? "bg-[#da291c] text-white"
-                          : "text-zinc-400"
-                      }`}
-                    >
-                      Прошедшие ({finished.length})
-                    </button>
-                  </div>
-                ) : (
-                  <span className="text-xs text-zinc-400">До стартового свистка</span>
-                )}
-              </div>
-
-              <div className="space-y-3">
-                {shown.map((m) => (
-                  <MatchPredictionCard
-                    key={m.id}
-                    match={m}
-                    pointsAttendance={data.settings.points_attendance}
-                    pointsOutcome={data.settings.points_outcome}
-                    pointsExact={data.settings.points_exact_score}
-                    onJoinClub={handleToggleClub}
-                    onSaved={refresh}
-                  />
-                ))}
-              </div>
-            </section>
-          );
-        })()}
 
         {/* VIP CTA Card */}
         <Link

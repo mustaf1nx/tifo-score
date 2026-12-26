@@ -26,3 +26,27 @@ body {
 .qr-crisp {
   image-rendering: pixelated;
 }
+
+.coin {
+  display: inline-block;
+  width: 24px;
+  height: 24px;
+  background: url('/coin.webp') center / contain no-repeat;
+}
+.match-hero {
+  padding: 20px 16px;
+  background: linear-gradient(transparent 50%, #17171a),
+    linear-gradient(90deg, #000e, #0004), url('/stands.webp') center / cover;
+  text-shadow: 0 1px 5px black;
+}
+.match-action {
+  display: block;
+  width: 100%;
+  padding: 14px;
+  background: #ff601f;
+  color: #100f0d;
+  text-align: center;
+  border-radius: 18px;
+  font-weight: 800;
+}
+.match-action[aria-pressed=true] { background: #f4f0e8; }

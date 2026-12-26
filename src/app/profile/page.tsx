@@ -258,7 +258,7 @@ export default function ProfilePage() {
       // Header text
       ctx.fillStyle = "rgba(255,255,255,0.8)";
       ctx.font = "bold 24px -apple-system, Segoe UI, sans-serif";
-      ctx.fillText(vipActive ? "TIFO SCORE · VIP PASS" : "TIFO SCORE · КАРТА УЧАСТНИКА", 52, 78);
+      ctx.fillText(vipActive ? "TIFO SCORE · VIP PASS" : "Карта болельщика УЧАСТНИКА", 52, 78);
 
       ctx.fillStyle = "#ffffff";
       ctx.font = "900 46px -apple-system, Segoe UI, sans-serif";
@@ -328,7 +328,7 @@ export default function ProfilePage() {
           className={`overflow-hidden rounded-[28px] border p-5 shadow-2xl ${
             vipActive
               ? "border-amber-400/45 bg-gradient-to-b from-amber-600/80 via-[#4a3109] to-[#13161d] shadow-amber-950/40"
-              : "border-white/15 bg-gradient-to-b from-[#da291c] via-[#7e120a] to-[#13161d] shadow-red-950/50"
+              : "border-white/15 bg-gradient-to-br from-[#bc3118] via-[#8c1018] to-[#151015] shadow-red-950/50"
           }`}
         >
           <div className="flex items-center justify-between">
@@ -357,7 +357,7 @@ export default function ProfilePage() {
           </div>
 
           {/* QR Container */}
-          <div className="my-5 flex flex-col items-center rounded-3xl bg-white p-4 text-center shadow-inner">
+          <div id="qr" className="scroll-mt-24 my-5 flex flex-col items-center rounded-3xl bg-white p-4 text-center shadow-inner">
             {data.user.qrToken && (
               <QrCodeCanvas value={data.user.qrToken} size={210} />
             )}

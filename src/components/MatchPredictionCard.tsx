@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Calendar, CheckCircle2, Clock, Lock, MapPin, Minus, Plus, Sparkles } from "lucide-react";
+import { Lock, MapPin, Minus, Plus, Sparkles } from "lucide-react";
 
 export interface MatchItem {
   id: number;
@@ -40,6 +40,7 @@ export interface MatchItem {
 }
 
 interface MatchPredictionCardProps {
+  featured: boolean;
   match: MatchItem;
   pointsAttendance: number;
   pointsOutcome: number;
@@ -48,14 +49,14 @@ interface MatchPredictionCardProps {
   onSaved: () => Promise<void>;
 }
 
-function formatKickoff(iso: string): string {
+function formatKickoff(iso: string, part?: "time" | "date"): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   return new Intl.DateTimeFormat("ru-RU", {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
+    day: part === "time" ? undefined : "numeric",
+    month: part === "time" ? undefined : "short",
+    hour: part === "date" ? undefined : "2-digit",
+    minute: part === "date" ? undefined : "2-digit",
     timeZone: "Asia/Almaty",
   }).format(date);
 }
@@ -73,6 +74,7 @@ function formatCountdown(iso: string, nowMs: number): string | null {
 }
 
 export function MatchPredictionCard({
+  featured,
   match,
   pointsAttendance,
   pointsOutcome,
@@ -80,6 +82,7 @@ export function MatchPredictionCard({
   onJoinClub,
   onSaved,
 }: MatchPredictionCardProps) {
+  const [expanded, setExpanded] = useState(false);
   const [home, setHome] = useState<number>(match.prediction?.homeScore ?? 2);
   const [away, setAway] = useState<number>(match.prediction?.awayScore ?? 1);
   const [saving, setSaving] = useState(false);
@@ -87,6 +90,7 @@ export function MatchPredictionCard({
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(
     null
   );
+  const [rsvpError, setRsvpError] = useState(false);
   const [rsvpBusy, setRsvpBusy] = useState(false);
   const [motmBusy, setMotmBusy] = useState(false);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -140,9 +144,13 @@ export function MatchPredictionCard({
 
   async function handleToggleRsvp() {
     setRsvpBusy(true);
+    setRsvpError(false);
     try {
       const res = await fetch(`/api/matches/${match.id}/rsvp`, { method: "POST" });
       if (res.ok) await onSaved();
+      else setRsvpError(true);
+    } catch {
+      setRsvpError(true);
     } finally {
       setRsvpBusy(false);
     }
@@ -162,107 +170,67 @@ export function MatchPredictionCard({
     }
   }
 
+  const finished = match.status === "finished";
+  const live = match.status === "live";
+  const score = match.homeScore != null && match.awayScore != null
+    ? match.homeScore + " : " + match.awayScore : null;
+  const kickoff = formatKickoff(match.kickoffAt);
+  const heading = finished ? "Матч завершён" : live ? "В игре" : countdown ? "Через " + countdown : "Приём прогнозов закрыт";
+  if (!featured && !expanded) return (
+    <button type="button" onClick={() => setExpanded(true)} className="flex w-full items-center gap-3 border-t border-white/10 px-2 py-3 text-left text-sm">
+      <span className="flex-1 break-words"><small className="block text-zinc-400">{kickoff} · {match.clubName}</small>
+        <strong>{match.homeTeam} — {match.awayTeam}</strong></span>
+      <b>{score ?? (live ? "В игре" : finished ? "Итог" : "Открыть")} ›</b>
+    </button>
+  );
   return (
-    <div className="overflow-hidden rounded-3xl border border-white/10 bg-[#13161d] shadow-xl">
-      {/* Header strip */}
-      <div className="flex items-center justify-between border-b border-white/8 bg-[#181c26] px-4 py-2.5 text-xs">
-        <div className="flex items-center gap-2">
-          <span
-            className="inline-block h-2 w-2 rounded-full"
-            style={{ backgroundColor: match.clubColor }}
-          />
-          <span className="font-bold text-zinc-200">{match.clubName}</span>
-          <span className="text-zinc-500">·</span>
-          <span className="text-zinc-400">{match.tournament}</span>
+    <div className="overflow-hidden rounded-3xl border border-white/10 bg-[#17171a] shadow-xl [overflow-wrap:anywhere]">
+      <div className="match-hero">
+        <div className="flex flex-wrap justify-between gap-1 text-xs font-bold">
+          <span>{match.clubName} · {match.tournament}</span>
+          <span className="text-orange-300">{heading}</span>
         </div>
-        {match.checkedInAt ? (
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-400">
-            <CheckCircle2 className="h-3 w-3" />
-            На просмотре
-          </span>
-        ) : countdown ? (
-          <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/12 px-2 py-0.5 text-[11px] font-bold text-amber-300">
-            <Clock className="h-3 w-3" />
-            До старта: {countdown}
-          </span>
-        ) : null}
-      </div>
-
-      <div className="p-4 space-y-4">
-        {/* Teams & Meta */}
-        <div className="space-y-2">
-          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-center">
-            <div className="text-sm font-extrabold leading-tight text-white">
-              {match.homeTeam}
+        {live || finished ? (
+          <>
+            <div className="my-6 grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-center text-sm font-bold">
+              <span>{match.homeTeam}</span>
+              <strong className="text-3xl font-black tabular-nums">{score ?? "—"}</strong>
+              <span>{match.awayTeam}</span>
             </div>
-            <div className="rounded-xl bg-[#0b0d12] px-3 py-1.5 text-xs font-black tracking-wider text-zinc-300 border border-white/10">
-              {match.status === "finished" &&
-              match.homeScore !== null &&
-              match.awayScore !== null
-                ? `${match.homeScore} : ${match.awayScore}`
-                : "VS"}
-            </div>
-            <div className="text-sm font-extrabold leading-tight text-white">
-              {match.awayTeam}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-zinc-400">
-            <span className="inline-flex items-center gap-1">
-              <Calendar className="h-3.5 w-3.5 text-zinc-500" />
-              {formatKickoff(match.kickoffAt)} (Алматы)
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <MapPin className="h-3.5 w-3.5 text-zinc-500" />
-              {match.location}
-            </span>
-          </div>
-        </div>
-
-        {/* Scoring pills */}
-        <div className="grid grid-cols-3 gap-1.5 text-center text-[11px]">
-          <div className="rounded-xl bg-[#0d1016] px-2 py-1.5 border border-white/5">
-            <div className="font-extrabold text-emerald-400">+{pointsAttendance}</div>
-            <div className="text-zinc-400">просмотр</div>
-          </div>
-          <div className="rounded-xl bg-[#0d1016] px-2 py-1.5 border border-white/5">
-            <div className="font-extrabold text-amber-400">+{pointsExact}</div>
-            <div className="text-zinc-400">точный счёт</div>
-          </div>
-          <div className="rounded-xl bg-[#0d1016] px-2 py-1.5 border border-white/5">
-            <div className="font-extrabold text-sky-400">+{pointsOutcome}</div>
-            <div className="text-zinc-400">исход</div>
-          </div>
-        </div>
-
-        {/* RSVP Bar ("Я приду на просмотр") */}
-        {match.status !== "finished" && (
-          <div className="flex items-center justify-between gap-2 rounded-2xl border border-white/8 bg-[#0d1016] px-3.5 py-2.5">
-            <div className="text-xs text-zinc-300">
-              Идут на просмотр:{" "}
-              <b className="text-white">{match.rsvpCount ?? 0}</b>
-            </div>
-            <button
-              type="button"
-              disabled={rsvpBusy}
-              onClick={handleToggleRsvp}
-              className={`rounded-xl px-3.5 py-2 text-xs font-bold transition active:scale-95 disabled:opacity-60 ${
-                match.userRsvp
-                  ? "border border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-                  : "bg-white/10 text-white hover:bg-white/15"
-              }`}
-            >
-              {match.userRsvp ? "✓ Я приду" : "Я приду"}
-            </button>
+            <div className="text-center text-xs">{kickoff} · Алматы</div>
+          </>
+        ) : (
+          <div className="mt-4">
+            <p className="text-sm">{formatKickoff(match.kickoffAt, "date")} · Алматы</p>
+            <strong className="block text-5xl font-black tracking-tight">{formatKickoff(match.kickoffAt, "time")}</strong>
+            <h3 className="mt-4 text-lg font-bold">{match.homeTeam}<br/>{match.awayTeam}</h3>
           </div>
         )}
+      </div>
+      <div className="space-y-3 p-4">
+        {!finished && <>
+          <div className="flex items-center gap-2 text-sm">
+            <MapPin size={20} className="shrink-0 text-orange-500"/>
+            <div className="min-w-0 flex-1 break-words"><b>{match.location || "Место уточняется"}</b>
+              <p className="text-xs text-zinc-300">{match.rsvpCount ?? 0} идут</p>
+            </div>
+            {match.location && <a className="py-2 font-bold text-orange-400" target="_blank" rel="noopener noreferrer" href={"https://2gis.kz/almaty/search/" + encodeURIComponent(match.location)}>2ГИС ↗</a>}
+          </div>
+          {match.checkedInAt ? <p className="text-center text-sm text-emerald-300">✓ Посещение отмечено</p>
+            : live ? <a href="/profile#qr" className="match-action">Мой QR</a>
+            : <button type="button" aria-pressed={!!match.userRsvp} disabled={rsvpBusy} onClick={handleToggleRsvp} className="match-action">
+              {rsvpBusy ? "Сохраняем…" : match.userRsvp ? "✓ Я приду" : "Я приду"}
+              <span className="ml-3 inline-flex items-center gap-1 align-middle text-sm" aria-label={"За посещение +" + pointsAttendance}><span className="coin" aria-hidden/>+{pointsAttendance}</span>
+            </button>}
+          {rsvpError && <p role="alert">Не удалось обновить запись. Попробуйте ещё раз.</p>}
+        </>}
 
         {/* MOTM Voting */}
         {match.motmPoll && (
           <div className="rounded-2xl border border-amber-400/20 bg-[#0d1016] p-3.5 space-y-2.5">
             <div className="flex items-center justify-between text-xs">
               <span className="font-extrabold text-amber-300">
-                ⭐ Игрок матча (MOTM)
+                Игрок матча
               </span>
               <span className="text-[11px] text-zinc-400">
                 {match.motmPoll.myVote !== null
@@ -317,7 +285,7 @@ export function MatchPredictionCard({
         )}
 
         {/* Prediction Section */}
-        {!match.isClubMember ? (
+        {!match.isClubMember && match.predictionOpen ? (
           <div className="rounded-2xl border border-white/10 bg-[#0d1016] p-3.5 text-center space-y-2.5">
             <p className="text-xs text-zinc-400">
               Прогноз могут ставить все участники клуба — даже если смотрите матч
@@ -333,6 +301,12 @@ export function MatchPredictionCard({
             </button>
           </div>
         ) : match.predictionOpen ? (
+          <details>
+          <summary className="flex cursor-pointer items-center justify-center gap-2 rounded-2xl bg-white/10 py-3 text-sm font-bold">
+            {match.prediction ? "Ваш прогноз " + match.prediction.homeScore + " : " + match.prediction.awayScore : "Сделать прогноз"}
+            <span className="coin" aria-hidden/>+{pointsExact}
+          </summary>
+          <p className="my-2 text-center text-xs text-zinc-300">Точный счёт +{pointsExact} · Исход +{pointsOutcome}</p>
           <div className="rounded-2xl border border-white/10 bg-[#0d1016] p-3.5 space-y-3">
             <div className="flex items-center justify-between text-xs">
               <span className="font-bold text-zinc-200 flex items-center gap-1.5">
@@ -408,7 +382,7 @@ export function MatchPredictionCard({
               type="button"
               disabled={saving}
               onClick={handleSave}
-              className="w-full rounded-xl bg-[#da291c] py-3 text-xs font-bold text-white shadow-md shadow-red-950/40 transition active:scale-[0.98] hover:bg-[#e83426] disabled:opacity-60"
+              className="w-full rounded-xl bg-[#ff601f] py-3 text-sm font-bold text-black transition active:scale-[0.98] hover:bg-orange-400 disabled:opacity-60"
             >
               {saving
                 ? "Сохраняем..."
@@ -417,6 +391,7 @@ export function MatchPredictionCard({
                 : "Сохранить прогноз"}
             </button>
           </div>
+          </details>
         ) : (
           <div className="rounded-2xl border border-white/10 bg-[#0d1016] p-3.5 space-y-2 text-xs">
             <div className="flex items-center justify-between gap-2">
@@ -425,7 +400,7 @@ export function MatchPredictionCard({
                 <span>
                   {match.status === "finished"
                     ? "Матч завершён"
-                    : "Приём прогнозов закрыт (матч начался)"}
+                    : "Прогнозы закрыты"}
                 </span>
               </div>
               {match.prediction ? (
@@ -447,9 +422,9 @@ export function MatchPredictionCard({
                 }`}
               >
                 {(match.predictionPoints ?? 0) >= pointsExact
-                  ? `🎯 Точный счёт! Начислено +${match.predictionPoints} б.`
+                  ? `Точный счёт · +${match.predictionPoints} мон.`
                   : (match.predictionPoints ?? 0) > 0
-                  ? `✓ Угадан исход! Начислено +${match.predictionPoints} б.`
+                  ? `✓ Угадан исход · +${match.predictionPoints} мон.`
                   : "Прогноз не совпал (0 б.)"}
               </div>
             )}
