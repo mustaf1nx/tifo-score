@@ -25,17 +25,29 @@ const badges: Record<string, [typeof Trophy, string, string]> = {
   vip_member: [Crown, "#ffda70", "Активируйте подписку Tifo VIP"],
 };
 
+export function Emblem({ item }: { item: Achievement }) {
+  const [Icon, color] = badges[item.id] ?? [Medal, "#ff7733"];
+  const unlocked = item.unlocked;
+  return (
+    <div
+      className="trophy-emblem"
+      aria-hidden
+      style={{ "--metal": unlocked ? color : "#707079" } as CSSProperties}
+    >
+      <div>
+        <Icon strokeWidth={2.25} />
+      </div>
+      <span>{unlocked ? <Check strokeWidth={3.5} /> : <LockKeyhole />}</span>
+    </div>
+  );
+}
+
 function Badge({ item }: { item: Achievement }) {
-  const [Icon, color, task] = badges[item.id] ?? [Medal, "#ff7733", item.description];
+  const [, color, task] = badges[item.id] ?? [Medal, "#ff7733", item.description];
   const { unlocked, progress } = item;
   return (
     <li style={{ "--metal": color } as CSSProperties}>
-      <div className="trophy-emblem" aria-hidden>
-        <div>
-          <Icon strokeWidth={2.25} />
-        </div>
-        <span>{unlocked ? <Check strokeWidth={3.5} /> : <LockKeyhole />}</span>
-      </div>
+      <Emblem item={item} />
       <div className="trophy-info">
         <strong>{item.title}</strong>
         <p>{unlocked ? item.description : task}</p>

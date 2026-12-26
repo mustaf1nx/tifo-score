@@ -657,3 +657,29 @@
 .trophy-meter progress::-webkit-progress-value {background:#ff732d;border-radius:6px}
 .trophy-meter progress::-moz-progress-bar {background:#ff732d}
 @media(max-width:360px){.trophy-earned {grid-template-columns:1fr}.trophy-earned li {display:flex;align-items:center;text-align:left;gap:12px;padding:13px}.trophy-earned .trophy-emblem {width:54px;height:58px;margin:0}}
+
+.unlock-toast {
+  position:fixed;z-index:50;bottom:calc(82px + env(safe-area-inset-bottom));
+  right:14px;left:14px;max-width:360px;margin:auto;display:flex;align-items:center;
+  color:#fff7ed;border-radius:21px;border:1px solid #ffa84c66;
+  background:radial-gradient(ellipse at 5% 50%,#69320d99,transparent 52%),linear-gradient(120deg,#29201c,#141417 70%);
+  box-shadow:0 12px 45px #000b,0 0 22px #ff701e16;overflow:hidden;
+}
+.unlock-open {flex:1;min-width:0;display:flex;align-items:center;gap:14px;text-align:left;padding:14px 0 14px 15px}
+.unlock-toast .trophy-emblem {margin:0;width:58px;height:62px;filter:drop-shadow(0 0 10px #ff9b3055)}
+.unlock-toast .trophy-emblem>div:after {background:linear-gradient(145deg,#fff6,transparent 30%,#0003 31%,#000a),var(--metal)}
+.unlock-open small {display:block;font-size:11px;font-weight:800;color:#ffb358;letter-spacing:.4px;text-transform:uppercase}
+.unlock-open strong {display:block;font-size:19px;line-height:1.15;letter-spacing:-.4px;margin:4px 0}
+.unlock-open>span>span {display:flex;align-items:center;gap:3px;font-size:13px;color:#d9d5cf}
+.unlock-close {width:44px;height:44px;display:grid;place-items:center;align-self:flex-start;color:#dfd8d3}
+.unlock-toast button:focus-visible {outline:2px solid #ffad51;outline-offset:-4px}
+@media(min-width:740px){.unlock-toast{left:auto;right:24px;bottom:90px;width:360px}}
+@media(prefers-reduced-motion:no-preference){
+  .unlock-toast {animation:unlock-in .45s cubic-bezier(.16,1,.3,1) both}
+  .unlock-toast .trophy-emblem {animation:unlock-shield .72s .12s both}
+  .unlock-toast:after {content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(110deg,transparent 33%,#ffefbb33 50%,transparent 63%);animation:unlock-shine 1s .38s both}
+  .unlock-toast .trophy-emblem span {animation:unlock-in .35s .57s both}
+}
+@keyframes unlock-in {from {opacity:0;transform:translateY(24px) scale(.94)} to {opacity:1;transform:none}}
+@keyframes unlock-shield {0%{opacity:0;transform:perspective(260px) rotateY(-85deg) scale(.6)} 64%{opacity:1;transform:perspective(260px) rotateY(12deg) scale(1.12)} 100%{opacity:1;transform:none}}
+@keyframes unlock-shine {from{transform:translateX(-120%)}to{transform:translateX(120%)}}

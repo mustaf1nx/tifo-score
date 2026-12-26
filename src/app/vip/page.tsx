@@ -146,7 +146,7 @@ export default function VipPage() {
   }
 
   return (
-    <AppShell balance={data.balance} cardCode={data.user.cardCode}>
+    <AppShell member={data}>
       <div className="space-y-5">
         <h1 className="ts-title">Tifo VIP</h1>
         <div className="ts-vip space-y-4">

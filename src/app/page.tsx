@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, Suspense } from "react";
+import { useState, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -25,20 +25,6 @@ function HomeContent() {
   const { data, loading, refresh } = useMe();
   const [togglingClubId, setTogglingClubId] = useState<number | null>(null);
   const [matchTab, setMatchTab] = useState<"upcoming" | "finished" | null>(null);
-
-  const signedIn = !!data;
-  useEffect(() => {
-    if (!signedIn) return;
-    const update = () => {
-      if (!document.hidden) void refresh().catch(() => {});
-    };
-    const timer = window.setInterval(update, 60000);
-    document.addEventListener("visibilitychange", update);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", update);
-    };
-  }, [signedIn, refresh]);
 
   if (loading) {
     return (
@@ -90,7 +76,7 @@ function HomeContent() {
   }
 
   return (
-    <AppShell balance={data.balance} cardCode={data.user.cardCode}>
+    <AppShell member={data}>
       <div className="space-y-5">
         {/* Matches & Predictions */}
         {data.matches.length > 0 && (() => {

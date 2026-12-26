@@ -1,16 +1,18 @@
 "use client";
 
+import { UnlockToast } from "./UnlockToast";
+import type { MeData } from "@/lib/useMe";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Gift, HelpCircle, QrCode, Goal, Trophy, User, Shield } from "lucide-react";
 
 interface AppShellProps {
   children: React.ReactNode;
-  balance?: number;
-  cardCode?: string | null;
+  member: MeData;
 }
 
-export function AppShell({ children, balance = 0 }: AppShellProps) {
+export function AppShell({ children, member }: AppShellProps) {
+  const {balance,user,achievements}=member;
   const pathname = usePathname();
 
   const navItems = [
@@ -23,6 +25,7 @@ export function AppShell({ children, balance = 0 }: AppShellProps) {
 
   return (
     <div className="ts-shell min-h-dvh bg-[#0b0b0d] text-[#f4f6fa] flex flex-col">
+      {achievements?.length ? <UnlockToast key={user.id} userId={user.id} items={achievements}/> : null}
       {/* Sticky Top Header */}
       <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0b0b0d]/95 backdrop-blur-md">
         <div className="mx-auto flex min-h-16 flex-wrap gap-y-2 py-2 max-w-md items-center justify-between px-4">

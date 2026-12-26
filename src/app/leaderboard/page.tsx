@@ -78,7 +78,7 @@ export default function LeaderboardPage() {
   const myRow = rows.find((r) => r.userId === data.user.id);
 
   return (
-    <AppShell balance={data.balance} cardCode={data.user.cardCode}>
+    <AppShell member={data}>
       <h1 className="ts-title">Рейтинг</h1>
       <div className="ts-tabs">
         <button aria-pressed={scope === "club"} onClick={() => setScope("club")}>

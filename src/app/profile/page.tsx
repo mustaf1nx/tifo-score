@@ -327,7 +327,7 @@ export default function ProfilePage() {
   ];
 
   return (
-    <AppShell balance={data.balance} cardCode={data.user.cardCode}>
+    <AppShell member={data}>
       <div className="flex items-center justify-between mb-5">
         <h1 className="ts-title">Профиль</h1>
         <Link href="/vip" className="ts-vip-link">

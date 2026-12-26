@@ -128,5 +128,18 @@ export function useMe() {
     refresh();
   }, [refresh]);
 
+  const userId = data?.user.id;
+  useEffect(() => {
+    if (!userId) return;
+    const update = () => {
+      if (!document.hidden) void refresh().catch(() => {});
+    };
+    const timer = window.setInterval(update, 60000);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [userId, refresh]);
   return { data, loading, refresh };
 }

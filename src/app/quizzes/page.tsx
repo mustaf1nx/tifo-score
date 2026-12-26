@@ -105,7 +105,7 @@ export default function QuizzesPage() {
   }
 
   return (
-    <AppShell balance={data.balance} cardCode={data.user.cardCode}>
+    <AppShell member={data}>
       <h1 className="ts-title">Квизы</h1>
       <div className="ts-tabs">
         <button aria-pressed={!done} onClick={() => setDone(false)}>

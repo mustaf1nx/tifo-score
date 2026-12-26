@@ -114,7 +114,7 @@ export default function RewardsPage() {
   }
 
   return (
-    <AppShell balance={data.balance} cardCode={data.user.cardCode}>
+    <AppShell member={data}>
       <h1 className="ts-title">Бонусы</h1>
       <div className="ts-tabs">
         <button aria-pressed={tab === "gifts"} onClick={() => setTab("gifts")}>
