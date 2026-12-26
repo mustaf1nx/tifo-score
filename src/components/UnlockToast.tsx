@@ -1,41 +1,48 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { X, ChevronRight } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { CoinNotice } from "@/lib/useMe";
+import { flushSync } from "react-dom";
+import {
+  Ticket,
+  Goal,
+  Target,
+  Brain,
+  Cake,
+  Users,
+  Star,
+  Gift,
+  Trophy,
+  X,
+  ChevronRight,
+} from "lucide-react";
 import type { Achievement } from "@/lib/achievements";
 import { Panel } from "./FanUI";
 import { Emblem, TrophyRoom } from "./TrophyRoom";
 
-const memory = new Map<string, string[]>();
-
-function readSeen(key: string) {
-  try {
-    const ids = JSON.parse(localStorage.getItem(key) ?? "null");
-    if (Array.isArray(ids)) return [...new Set<string>([...ids, ...(memory.get(key) ?? [])])];
-  } catch {}
-  return memory.get(key);
-}
-
-function saveSeen(key: string, ids: string[]) {
-  memory.set(key, ids);
-  try {
-    localStorage.setItem(key, JSON.stringify(ids));
-  } catch {}
-}
-
-function FlyingCoin({ amount }: { amount: number }) {
+function FlyingCoin({
+  amount,
+  onLand,
+  arrived,
+}: {
+  amount: number;
+  onLand: () => void;
+  arrived: boolean;
+}) {
+  const alreadyLanded = useRef(arrived);
   const source = useRef<HTMLSpanElement>(null);
   useEffect(() => {
+    if (alreadyLanded.current) return;
     const coin = source.current;
     const target = document.querySelector<HTMLElement>("[data-coin-balance] .coin");
     if (!coin || !target || !coin.animate || matchMedia("(prefers-reduced-motion: reduce)").matches)
-      return;
+      return onLand();
     let flight: Animation | undefined, pulse: Animation | undefined;
     let sprite: HTMLElement | undefined;
     const timer = window.setTimeout(() => {
       const from = coin.getBoundingClientRect(),
         to = target.getBoundingClientRect();
-      if (!from.width || !to.width || to.top < 0 || to.bottom > innerHeight) return;
+      if (!from.width || !to.width || to.top < 0 || to.bottom > innerHeight) return onLand();
       const x = to.left + to.width / 2 - from.left - from.width / 2;
       const y = to.top + to.height / 2 - from.top - from.height / 2;
       const center = from.left + from.width / 2;
@@ -80,6 +87,7 @@ function FlyingCoin({ amount }: { amount: number }) {
       );
       flight.onfinish = () => {
         if (!sprite) return;
+        flushSync(onLand);
         rotor.remove();
         for (let i = 0; i < 8; i++) {
           const spark = document.createElement("i");
@@ -124,7 +132,7 @@ function FlyingCoin({ amount }: { amount: number }) {
       pulse?.cancel();
       sprite?.remove();
     };
-  }, []);
+  }, [onLand]);
   return (
     <span className="unlock-amount">
       <span className="coin" ref={source} aria-hidden />+{amount}
@@ -133,14 +141,52 @@ function FlyingCoin({ amount }: { amount: number }) {
   );
 }
 
-export function UnlockToast({ userId, items }: { userId: number; items: Achievement[] }) {
-  const key = "tifo:unlocks:" + userId;
-  const earned = items.filter((a) => a.unlocked);
-  const [current, setCurrent] = useState<Achievement | null>(null);
+const reasons: Record<CoinNotice["type"], [string, typeof Trophy]> = {
+  attendance: ["Посещение матча", Ticket],
+  prediction_exact: ["Точный счёт", Target],
+  prediction_outcome: ["Угадали исход", Goal],
+  manual_adjustment: ["Бонус от клуба", Gift],
+  quiz: ["Награда за квиз", Brain],
+  birthday: ["С днём рождения!", Cake],
+  referral: ["Бонус за приглашение", Users],
+  motm: ["Игрок матча", Star],
+  achievement: ["Достижение открыто", Trophy],
+};
+
+export function UnlockToast({
+  items,
+  next,
+  onLand,
+}: {
+  items: Achievement[];
+  next?: CoinNotice;
+  onLand: (id: number) => void;
+}) {
+  const [current, setCurrent] = useState<CoinNotice | null>(null);
   const [collection, setCollection] = useState(false);
   const [blocked, setBlocked] = useState(true);
   const [paused, setPaused] = useState(false);
+  const [arrived, setArrived] = useState(false);
+  const delivered = useRef(new Set<number>());
+  const earned = items.filter((a) => a.unlocked).length;
+  const land = useCallback(() => {
+    if (!current || delivered.current.has(current.id)) return;
+    delivered.current.add(current.id);
+    setArrived(true);
+    onLand(current.id);
+    // Acknowledge only on arrival so navigation mid-flight doesn't lose the notice.
+    void fetch("/api/me/achievement-notice", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: current.id }),
+      keepalive: true,
+    }).catch(() => {});
+  }, [current, onLand]);
 
+  function dismiss() {
+    land();
+    setCurrent(null);
+  }
   useEffect(() => {
     const check = () => setBlocked(document.hidden || !!document.querySelector("dialog[open]"));
     const observer = new MutationObserver(check);
@@ -159,117 +205,101 @@ export function UnlockToast({ userId, items }: { userId: number; items: Achievem
   }, []);
 
   useEffect(() => {
-    const open = items.filter((a) => a.unlocked);
-    const token = (a: Achievement) => (a.grantId ? "grant-" + a.grantId : a.id);
-    // Existing unpaid badges stay silent. Paid notices are claimed once across devices.
-    if (!readSeen(key)) saveSeen(key, open.filter((a) => !a.pendingNotice).map(token));
-    if (current || blocked || collection) return;
-    let cancelled = false;
-    const timer = window.setTimeout(async () => {
-      const seen = readSeen(key) ?? [];
-      for (const item of open) {
-        const id = token(item);
-        if (seen.includes(id) || (item.grantId && !item.pendingNotice)) continue;
-        if (cancelled || document.hidden || document.querySelector("dialog[open]")) return;
-        let reward = 0;
-        if (item.grantId) {
-          try {
-            const response = await fetch("/api/me/achievement-notice", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ id: item.grantId }),
-            });
-            if (!response.ok) return;
-            const result = await response.json();
-            if (result.points === null) continue;
-            reward = result.points;
-          } catch {
-            return;
-          }
-        }
-        saveSeen(key, [...seen, id]);
-        setCurrent({ ...item, reward });
-        setPaused(false);
-        return;
-      }
-    }, 250);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [key, items, current, blocked, collection]);
+    if (current || !next || blocked || collection) return;
+    const timer = window.setTimeout(() => {
+      if (document.hidden || document.querySelector("dialog[open]")) return;
+      setPaused(false);
+      setArrived(false);
+      setCurrent(next);
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [current, next, collection, blocked]);
 
   useEffect(() => {
-    if (!current || blocked || paused) return;
-    const timer = window.setTimeout(() => setCurrent(null), 5600);
+    if (!current || blocked || paused || (!arrived && current.points > 0)) return;
+    const timer = window.setTimeout(
+      () => {
+        land();
+        setCurrent(null);
+      },
+      next && arrived ? 950 : 2800,
+    );
     return () => clearTimeout(timer);
-  }, [current, blocked, paused]);
+  }, [current, blocked, paused, arrived, next, land]);
 
-  return (
+  useEffect(() => {
+    if (current && !arrived && current.id !== next?.id) setCurrent(null);
+  }, [current, arrived, next]);
+  if (collection)
+    return (
+      <Panel title="Достижения" close={() => setCollection(false)} className="trophy-panel">
+        <TrophyRoom items={items} />
+      </Panel>
+    );
+  if (!current || blocked || (!arrived && current.id !== next?.id)) return null;
+  const award = items.find((a) => a.id === current.badge);
+  const [reason, Icon] = reasons[current.type] ?? ["Начисление монет", Gift];
+  const title = award?.title ?? reason;
+  const caption = award ? "Достижение открыто" : "Монеты начислены";
+  const content = (
     <>
-      <div aria-live="polite" aria-atomic="true" className="sr-only">
-        {current &&
-          !blocked &&
-          "Новое достижение. " +
-            current.title +
-            (current.reward ? ". Плюс " + current.reward + " монет" : "") +
-            ". Открыто " +
-            earned.length +
-            " из " +
-            items.length}
-      </div>
-      {current && !blocked && (
-        <aside
-          key={current.id}
-          className="unlock-toast"
-          aria-label="Новое достижение"
-          onPointerEnter={(e) => {
-            if (e.pointerType === "mouse") setPaused(true);
-          }}
-          onPointerLeave={() => setPaused(false)}
-          onFocus={() => setPaused(true)}
-          onBlur={() => setPaused(false)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") setCurrent(null);
+      {award ? (
+        <Emblem item={{ ...award, unlocked: true }} />
+      ) : (
+        <span className="credit-icon" aria-hidden>
+          <Icon size={26} />
+        </span>
+      )}
+      <span>
+        <small>{caption}</small>
+        <strong>{title}</strong>
+        {current.points > 0 && <FlyingCoin amount={current.points} onLand={land} arrived={arrived} />}
+        {award && (
+          <span>
+            {earned === items.length
+              ? "Коллекция собрана!"
+              : "Коллекция · " + earned + " из " + items.length}
+            <ChevronRight size={14} />
+          </span>
+        )}
+      </span>
+    </>
+  );
+  return (
+    <aside
+      className="unlock-toast"
+      aria-label={caption}
+      onPointerEnter={(e) => {
+        if (e.pointerType === "mouse") setPaused(true);
+      }}
+      onPointerLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") dismiss();
+      }}
+    >
+      <span role="status" className="sr-only">
+        {title}. Плюс {current.points} монет
+      </span>
+      {award ? (
+        <button
+          className="unlock-open"
+          type="button"
+          aria-label={title + ". Открыть коллекцию"}
+          onClick={() => {
+            dismiss();
+            setCollection(true);
           }}
         >
-          <button
-            className="unlock-open"
-            type="button"
-            aria-label={current.title + ". Открыть коллекцию"}
-            onClick={() => {
-              setCurrent(null);
-              setCollection(true);
-            }}
-          >
-            <Emblem item={current} />
-            <span>
-              <small>Достижение открыто</small>
-              <strong>{current.title}</strong>
-              {!!current.reward && <FlyingCoin amount={current.reward} />}
-              <span>
-                {earned.length === items.length
-                  ? "Коллекция собрана!"
-                  : "Коллекция · " + earned.length + " из " + items.length}{" "}
-                <ChevronRight size={14} />
-              </span>
-            </span>
-          </button>
-          <button
-            type="button"
-            aria-label="Скрыть уведомление"
-            className="unlock-close"
-            onClick={() => setCurrent(null)}
-          >
-            <X size={17} />
-          </button>
-        </aside>
+          {content}
+        </button>
+      ) : (
+        <div className="unlock-open">{content}</div>
       )}
-      {collection && (
-        <Panel title="Достижения" close={() => setCollection(false)} className="trophy-panel">
-          <TrophyRoom items={items} />
-        </Panel>
-      )}
-    </>
+      <button type="button" aria-label="Скрыть уведомление" className="unlock-close" onClick={dismiss}>
+        <X size={17} />
+      </button>
+    </aside>
   );
 }

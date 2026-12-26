@@ -17,6 +17,10 @@ const labels = definitions
 export const achievementSchema = `
 ALTER TABLE point_ledger ADD COLUMN IF NOT EXISTS achievement_id TEXT;
 ALTER TABLE point_ledger ADD COLUMN IF NOT EXISTS notified_at TIMESTAMPTZ;
+-- Existing ordinary credits have already been reflected in the visible balance.
+INSERT INTO settings(key,value)
+ SELECT 'coin_notice_cutoff', COALESCE(MAX(id),0)::text FROM point_ledger
+ ON CONFLICT DO NOTHING;
 CREATE UNIQUE INDEX IF NOT EXISTS ledger_one_achievement
  ON point_ledger(user_id,achievement_id) WHERE achievement_id IS NOT NULL;
 INSERT INTO settings(key,value) VALUES ('achievement_rewards','${JSON.stringify(achievementDefaults)}') ON CONFLICT DO NOTHING;

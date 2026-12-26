@@ -23,7 +23,7 @@ import {
 import QRCode from "qrcode";
 import { TrophyRoom } from "@/components/TrophyRoom";
 import { useMe } from "@/lib/useMe";
-import { AppShell } from "@/components/AppShell";
+import { AppShell, BalanceCoins } from "@/components/AppShell";
 import { AuthGate } from "@/components/AuthGate";
 import { QrCodeCanvas } from "@/components/QrCodeCanvas";
 
@@ -365,7 +365,7 @@ export default function ProfilePage() {
       )}
       <div className="ts-stats">
         <div>
-          <Coins amount={data.balance} />
+          <BalanceCoins />
           <small>Монеты</small>
         </div>
         <div>
@@ -430,7 +430,7 @@ export default function ProfilePage() {
                   Баланс
                 </h3>
                 <span className="text-xs font-bold text-amber-400">
-                  <Coins amount={data.balance} />
+                  <BalanceCoins />
                 </span>
               </div>
 

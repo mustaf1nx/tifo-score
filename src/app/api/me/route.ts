@@ -11,7 +11,7 @@ import {
 import {
   getBirthdayWindowInfo,
   getScoringSettings,
-  getUserBalance,
+
   getUserViewingStreak,
   isPredictionOpen,
 } from "@/lib/scoring";
@@ -23,9 +23,16 @@ export async function GET() {
     return NextResponse.json({ authenticated: false }, { status: 401 });
   }
 
-  const [settings, balance, streak] = await Promise.all([
+  const [settings, wallet, streak] = await Promise.all([
     getScoringSettings(),
-    getUserBalance(member.id),
+    // One snapshot prevents a new credit from arriving between the SUM and the animation queue.
+    queryOne<{total:number; notices:import("@/lib/useMe").CoinNotice[]}>(
+      `SELECT COALESCE(sum(points),0)::double precision AS total,
+        COALESCE(json_agg(json_build_object('id',id,'type',type,'points',points,'badge',achievement_id)
+          ORDER BY created_at, (type='achievement'), id)
+          FILTER (WHERE notified_at IS NULL AND (type='achievement' OR
+            (points>0 AND id>(SELECT value::int FROM settings WHERE key='coin_notice_cutoff')))), '[]') AS notices
+       FROM point_ledger WHERE user_id=$1 AND voided_at IS NULL`,[member.id]),
     getUserViewingStreak(member.id),
   ]);
 
@@ -330,7 +337,8 @@ export async function GET() {
       claimedThisYear: Boolean(bdayClaim),
       bonusPoints: settings.points_birthday,
     },
-    balance,
+    balance: Math.round((wallet?.total ?? 0)*100)/100,
+    coinNotices: wallet?.notices ?? [],
     streak,
     clubs: clubs.map((c) => ({
       id: c.id,

@@ -35,7 +35,10 @@ export interface LedgerItem {
   void_reason: string | null;
 }
 
+export type CoinNotice = Pick<LedgerItem,"id"|"type"|"points"> & {badge:string|null};
+
 export interface MeData {
+  coinNotices?: CoinNotice[];
   visuals: Record<string,string>;
   authenticated: true;
   user: {

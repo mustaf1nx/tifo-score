@@ -1,5 +1,7 @@
 "use client";
 
+import { createContext, useContext, useState, useCallback } from "react";
+import { Coins } from "./FanUI";
 import { UnlockToast } from "./UnlockToast";
 import type { MeData } from "@/lib/useMe";
 import Link from "next/link";
@@ -11,8 +13,24 @@ interface AppShellProps {
   member: MeData;
 }
 
-export function AppShell({ children, member }: AppShellProps) {
-  const {balance,user,achievements}=member;
+const DisplayBalance = createContext(0);
+export function BalanceCoins() {
+  return <Coins amount={useContext(DisplayBalance)} />;
+}
+
+export function AppShell(props: AppShellProps) {
+  return <MemberShell key={props.member.user.id} {...props} />;
+}
+
+function MemberShell({ children, member }: AppShellProps) {
+  const [landed, setLanded] = useState<Set<number>>(() => new Set());
+  const onLand = useCallback(
+    (id: number) => setLanded((prev) => (prev.has(id) ? prev : new Set(prev).add(id))),
+    [],
+  );
+  const pending = (member.coinNotices ?? []).filter((n) => !landed.has(n.id));
+  const balance =
+    Math.round((member.balance - pending.reduce((total, n) => total + n.points, 0)) * 100) / 100;
   const pathname = usePathname();
 
   const navItems = [
@@ -25,7 +43,7 @@ export function AppShell({ children, member }: AppShellProps) {
 
   return (
     <div className="ts-shell min-h-dvh bg-[#0b0b0d] text-[#f4f6fa] flex flex-col">
-      {achievements?.length ? <UnlockToast key={user.id} userId={user.id} items={achievements}/> : null}
+      <UnlockToast items={member.achievements ?? []} next={pending[0]} onLand={onLand} />
       {/* Sticky Top Header */}
       <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0b0b0d]/95 backdrop-blur-md">
         <div className="mx-auto flex min-h-16 flex-wrap gap-y-2 py-2 max-w-md items-center justify-between px-4">
@@ -54,7 +72,7 @@ export function AppShell({ children, member }: AppShellProps) {
 
       {/* Main Content */}
       <main className="mx-auto w-full max-w-md flex-1 px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))]">
-        {children}
+        <DisplayBalance.Provider value={balance}>{children}</DisplayBalance.Provider>
       </main>
 
       {/* Bottom Mobile Navigation (5 tabs) */}
