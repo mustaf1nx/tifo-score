@@ -16,10 +16,12 @@ export function Coins({ amount, plus = false }: { amount: number; plus?: boolean
 
 export function Panel({
   title,
+  className = "",
   close,
   children,
 }: {
   title: string;
+  className?: string;
   close: () => void;
   children: ReactNode;
 }) {
@@ -36,7 +38,7 @@ export function Panel({
   }, []);
   return (
     <dialog
-      className="ts-panel"
+      className={"ts-panel " + className}
       aria-label={title}
       ref={ref}
       onCancel={close}

@@ -4,6 +4,7 @@ export interface Achievement {
   title: string;
   description: string;
   unlocked: boolean;
+  progress?: { current: number; target: number };
 }
 
 export interface AchievementStats {
@@ -30,6 +31,7 @@ export function computeAchievements(s: AchievementStats): Achievement[] {
       emoji: "🔥",
       title: "Железный фан",
       description: "Серия 3+ просмотров подряд",
+      progress: { current: Math.min(s.streak, 3), target: 3 },
       unlocked: s.streak >= 3,
     },
     {
@@ -37,6 +39,7 @@ export function computeAchievements(s: AchievementStats): Achievement[] {
       emoji: "🏟️",
       title: "Легенда трибун",
       description: "5 и более посещённых просмотров",
+      progress: { current: Math.min(s.attendanceCount, 5), target: 5 },
       unlocked: s.attendanceCount >= 5,
     },
     {
@@ -51,6 +54,7 @@ export function computeAchievements(s: AchievementStats): Achievement[] {
       emoji: "🔮",
       title: "Прогнозист",
       description: "Сделал 3 и более прогнозов",
+      progress: { current: Math.min(s.predictionsCount, 3), target: 3 },
       unlocked: s.predictionsCount >= 3,
     },
     {

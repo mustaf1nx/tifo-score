@@ -60,13 +60,7 @@ export interface MeData {
     convertedCount: number;
     rewardPerFriend: number;
   };
-  achievements?: Array<{
-    id: string;
-    emoji: string;
-    title: string;
-    description: string;
-    unlocked: boolean;
-  }>;
+  achievements?: import("./achievements").Achievement[];
   birthday: {
     birthDate: string | null;
     isBirthdayWindow: boolean;

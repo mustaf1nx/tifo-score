@@ -613,3 +613,47 @@
 .vip-checkout .vip-message {color:#ffa68f}
 .vip-review .vip-symbol {width:38px;margin-bottom:14px}
 .vip-review strong {color:#ffcf58;margin-top:12px}
+
+.trophy-count {color:#ffcd77;background:#ffb54115;border-radius:16px;padding:4px 10px;font-size:13px;font-weight:800}
+.ts-panel.trophy-panel {background:#101013;color:#f7f3ec;border:1px solid #ffffff18;scrollbar-width:thin;scrollbar-color:#48484c #101013}
+.ts-panel.trophy-panel>div {padding:0 16px 18px}
+.trophy-panel .ts-panel-top {position:sticky;top:0;z-index:2;background:#101013;padding:16px 0 12px;margin:0}
+.trophy-panel .ts-panel-top button {background:#ffffff10}
+.trophy-room {overflow-wrap:anywhere}
+.trophy-total {border-radius:16px;background:linear-gradient(110deg,#482311,#211c1a);padding:14px 16px;border:1px solid #ff854131}
+.trophy-total>div {display:flex;align-items:center;gap:8px;font-size:14px;font-weight:650}
+.trophy-total svg {color:#ffae4d}
+.trophy-total b {margin-left:auto;font-size:17px}
+.trophy-total>div+div {gap:4px;margin-top:11px}
+.trophy-total i {flex:1;height:7px;background:#ffffff21;border-radius:3px}
+.trophy-total i[data-lit=true] {background:linear-gradient(90deg,#ff601f,#ffad3c);box-shadow:0 0 10px #ff731f60}
+.trophy-room h3 {display:flex;align-items:center;gap:8px;margin:20px 0 10px;font-size:17px;font-weight:800;letter-spacing:-.3px}
+.trophy-room h3 span {font-size:13px;color:#b8b7bf;font-weight:600}
+.trophy-earned {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.trophy-earned li {text-align:center;border-radius:18px;background:#1d1d21; background:radial-gradient(ellipse at 50% 10%,color-mix(in srgb,var(--metal) 19%,transparent),transparent 72%),#19191d;border:1px solid #ffffff12;border-color:color-mix(in srgb,var(--metal) 22%,transparent);padding:15px 8px}
+.trophy-earned li:only-child {grid-column:1/-1}
+.trophy-emblem {width:68px;height:72px;position:relative;margin:0 auto 10px;flex:none;filter:drop-shadow(0 4px 4px #0005)}
+.trophy-emblem>div,.trophy-emblem>div:before,.trophy-emblem>div:after {clip-path:polygon(50% 0,98% 16%,93% 71%,78% 86%,50% 100%,22% 86%,7% 71%,2% 16%)}
+.trophy-emblem>div {display:grid;place-items:center;height:100%;background:linear-gradient(135deg,var(--metal),#ffefbe 29%,var(--metal) 40%,#58280b 73%,var(--metal));color:#fff7e5}
+.trophy-emblem>div:before,.trophy-emblem>div:after {content:"";position:absolute;inset:3px;background:#181317}
+.trophy-emblem>div:after {inset:5px;background:linear-gradient(145deg,#fff6,transparent 30%,#0003 31%,#000a),var(--metal)}
+.trophy-emblem>div svg {z-index:1;width:48%;height:48%;filter:drop-shadow(0 2px 2px #0009)}
+.trophy-emblem span {position:absolute;bottom:1px;right:0;display:grid;place-items:center;width:22px;height:22px;background:var(--metal);color:#171316;border-radius:50%;border:2px solid #151517}
+.trophy-emblem span svg {width:13px;height:13px}
+.trophy-info {min-width:0;flex:1}
+.trophy-info strong {display:block;font-size:15px;line-height:1.25;font-weight:800}
+.trophy-info p {margin-top:4px;color:#c1c0c8;font-size:13px;line-height:1.35}
+.trophy-earned p {font-size:12px;color:#e2dedb}
+.trophy-locked {background:#1b1b20;border-radius:18px;padding:0 13px}
+.trophy-locked li {display:flex;align-items:center;gap:14px;padding:14px 0}
+.trophy-locked li+li {border-top:1px solid #ffffff10}
+.trophy-locked .trophy-emblem {width:46px;height:50px;margin:0;--metal:#707079}
+.trophy-locked .trophy-emblem>div {background:#656570;color:#bebec6}
+.trophy-locked .trophy-emblem>div:after {background:linear-gradient(150deg,#57575e,#28282e)}
+.trophy-locked .trophy-emblem span {background:#393940;color:#faf7f3;right:-3px;bottom:-2px}
+.trophy-meter {display:flex;align-items:center;gap:12px;font-size:12px;margin-top:5px;font-variant-numeric:tabular-nums}
+.trophy-meter progress {appearance:none;min-width:0;flex:1;height:6px;background:#404046;border:0;border-radius:6px;overflow:hidden}
+.trophy-meter progress::-webkit-progress-bar {background:#404046}
+.trophy-meter progress::-webkit-progress-value {background:#ff732d;border-radius:6px}
+.trophy-meter progress::-moz-progress-bar {background:#ff732d}
+@media(max-width:360px){.trophy-earned {grid-template-columns:1fr}.trophy-earned li {display:flex;align-items:center;text-align:left;gap:12px;padding:13px}.trophy-earned .trophy-emblem {width:54px;height:58px;margin:0}}

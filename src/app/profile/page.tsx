@@ -21,6 +21,7 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import QRCode from "qrcode";
+import { TrophyRoom } from "@/components/TrophyRoom";
 import { useMe } from "@/lib/useMe";
 import { AppShell } from "@/components/AppShell";
 import { AuthGate } from "@/components/AuthGate";
@@ -384,6 +385,7 @@ export default function ProfilePage() {
             <button key={name} className="ts-row" onClick={() => setPanel(name)}>
               <Icon className="ts-icon" />
               <b className="grow">{name}</b>
+              {name === "Достижения" && data.achievements && <span className="trophy-count">{data.achievements.filter(a=>a.unlocked).length} / {data.achievements.length}</span>}
               {name === "Пригласить друга" && data.referrals && (
                 <Coins plus amount={data.referrals.rewardPerFriend} />
               )}
@@ -392,7 +394,7 @@ export default function ProfilePage() {
           ))}
       </div>
       {panel && (
-        <Panel title={panel} close={close}>
+        <Panel title={panel} close={close} className={panel === "Достижения" ? "trophy-panel" : ""}>
           {panel === "Мой QR" && (
             <div className="text-center space-y-4">
               <div className="ts-qr">
@@ -418,20 +420,7 @@ export default function ProfilePage() {
               </button>
             </div>
           )}
-          {panel === "Достижения" && (
-            <div className="ts-list">
-              {data.achievements?.map((a) => (
-                <div key={a.id} className="ts-row">
-                  <Trophy className={a.unlocked ? "text-amber-300" : "text-zinc-500"} />
-                  <span className="grow">
-                    <b>{a.title}</b>
-                    <small>{a.description}</small>
-                  </span>
-                  {a.unlocked && <Check size={18} />}
-                </div>
-              ))}
-            </div>
-          )}
+          {panel === "Достижения" && <TrophyRoom items={data.achievements ?? []} />}
           {panel === "История монет" && (
             <section className="rounded-3xl border border-white/10 bg-[#13161d] p-4 space-y-3">
               <div className="flex items-center justify-between">
