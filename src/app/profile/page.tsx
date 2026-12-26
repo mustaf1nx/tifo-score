@@ -31,6 +31,7 @@ const TYPE_LABELS: Record<string, string> = {
   attendance: "Просмотр матча",
   prediction_exact: "Точный счёт",
   prediction_outcome: "Угаданный исход",
+  achievement: "Достижение 🏆",
   manual_adjustment: "Корректировка",
   quiz: "Квиз / опрос",
   birthday: "День рождения 🎂",

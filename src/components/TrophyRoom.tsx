@@ -50,6 +50,7 @@ function Badge({ item }: { item: Achievement }) {
       <Emblem item={item} />
       <div className="trophy-info">
         <strong>{item.title}</strong>
+        {!!item.reward && (!item.grantId || unlocked) && <span className="badge-payout"><span className="coin" aria-hidden/>+{item.reward}<span className="sr-only"> монет</span></span>}
         <p>{unlocked ? item.description : task}</p>
         {!unlocked && progress && (
           <div className="trophy-meter">

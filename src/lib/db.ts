@@ -1,3 +1,4 @@
+import { achievementSchema } from "./achievementSchema";
 import { Pool, PoolClient, QueryResult, QueryResultRow } from "pg";
 import { hashPassword } from "./password";
 
@@ -329,7 +330,7 @@ async function initSchemaAndSeed(pool: Pool): Promise<void> {
       -- Update point_ledger type CHECK constraint to include referral & motm
       ALTER TABLE point_ledger DROP CONSTRAINT IF EXISTS point_ledger_type_check;
       ALTER TABLE point_ledger ADD CONSTRAINT point_ledger_type_check
-        CHECK (type IN ('attendance', 'prediction_outcome', 'prediction_exact', 'manual_adjustment', 'quiz', 'birthday', 'referral', 'motm'));
+        CHECK (type IN ('attendance', 'prediction_outcome', 'prediction_exact', 'manual_adjustment', 'quiz', 'birthday', 'referral', 'motm', 'achievement'));
 
       CREATE TABLE IF NOT EXISTS match_rsvps (
         id SERIAL PRIMARY KEY,
@@ -387,6 +388,7 @@ async function initSchemaAndSeed(pool: Pool): Promise<void> {
       CREATE INDEX IF NOT EXISTS idx_vip_payments_status ON vip_payments(status, created_at DESC);
       CREATE INDEX IF NOT EXISTS idx_user_sessions_user ON user_sessions(user_id, revoked_at);
       CREATE INDEX IF NOT EXISTS idx_admin_sessions_admin ON admin_sessions(admin_user_id, revoked_at);
+      ${achievementSchema}
     `);
 
     // Seed initial owner admin account if none exists

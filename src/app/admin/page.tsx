@@ -1,5 +1,6 @@
 "use client";
 
+import { achievementDefaults, computeAchievements } from "@/lib/achievements";
 import { matchTheme } from "@/lib/clubTheme";
 import { RewardImageControl } from "@/components/RewardImageControl";
 import { useCallback, useEffect, useState } from "react";
@@ -175,6 +176,7 @@ interface AdminOverview {
     points_outcome: number;
     points_exact_score: number;
     points_birthday: number;
+    achievement_rewards: Record<string,number>;
     points_referral: number;
     vip_price_kzt: number;
     streak_enabled: boolean;
@@ -288,6 +290,7 @@ export default function AdminPage() {
     points_outcome: "3",
     points_exact_score: "10",
     points_birthday: "20",
+    achievement_rewards: {...achievementDefaults} as Record<string,number|string>,
     points_referral: "10",
     vip_price_kzt: "4990",
     streak_enabled: false,
@@ -357,6 +360,7 @@ export default function AdminPage() {
           points_outcome: String(json.settings.points_outcome),
           points_exact_score: String(json.settings.points_exact_score),
           points_birthday: String(json.settings.points_birthday ?? 20),
+          achievement_rewards: {...achievementDefaults,...json.settings.achievement_rewards},
           points_referral: String(json.settings.points_referral ?? 10),
           vip_price_kzt: String(json.settings.vip_price_kzt),
           streak_enabled: json.settings.streak_enabled,
@@ -752,6 +756,7 @@ export default function AdminPage() {
         points_outcome: Number(settingsForm.points_outcome),
         points_exact_score: Number(settingsForm.points_exact_score),
         points_birthday: Number(settingsForm.points_birthday),
+        achievement_rewards: Object.fromEntries(Object.entries(settingsForm.achievement_rewards).map(([id,n])=>[id,Number(n)])),
         points_referral: Number(settingsForm.points_referral),
         vip_price_kzt: Number(settingsForm.vip_price_kzt),
         streak_enabled: settingsForm.streak_enabled,
@@ -767,6 +772,8 @@ export default function AdminPage() {
       setSettingsSaved(true);
       notify("ok", "Настройки платформы сохранены!");
       await loadOverview();
+    } else {
+      notify("err",(await res.json().catch(()=>null))?.error || "Не удалось сохранить настройки");
     }
   }
 
@@ -1943,6 +1950,21 @@ export default function AdminPage() {
                     className="w-full rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-sm font-bold text-white"
                   />
                 </div>
+
+                <fieldset className="award-settings">
+                  <legend>Монеты за достижения</legend>
+                  <p>Один раз за каждое достижение. 0 — без монет. Новые суммы не меняют прошлые начисления.</p>
+                  {computeAchievements({attendanceCount:0,streak:0,predictionsCount:0,exactScoreCount:0,perfectQuizCount:0,referralsConverted:0,vipActive:false}).map(a=>(
+                    <label key={a.id}>
+                      <span>{a.title}</span>
+                      <span className="coin" aria-hidden/>
+                      <input type="number" inputMode="numeric" min={0} step={1} max={2147483647} required
+                        value={settingsForm.achievement_rewards[a.id]}
+                        onChange={e=>{setSettingsSaved(false);setSettingsForm({...settingsForm,achievement_rewards:{...settingsForm.achievement_rewards,[a.id]:e.target.value}})}}/>
+                    </label>
+                  ))}
+                  <strong>За всю коллекцию · {Object.values(settingsForm.achievement_rewards).reduce<number>((sum,n)=>sum+Number(n),0)} монет</strong>
+                </fieldset>
 
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-zinc-300">

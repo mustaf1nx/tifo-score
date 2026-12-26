@@ -35,6 +35,7 @@ export function AppShell({ children, member }: AppShellProps) {
             className="h-8 w-24 bg-[url('/tifo.webp')] bg-contain bg-left bg-no-repeat"
           />
           <Link
+            data-coin-balance
             href="/rewards"
             className="ml-auto mr-2 flex items-center gap-1 rounded-full border border-amber-400/25 bg-amber-400/10 px-2 py-1 text-sm font-bold text-amber-200"
           >

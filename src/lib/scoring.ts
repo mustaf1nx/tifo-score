@@ -1,7 +1,9 @@
+import { achievementDefaults } from "./achievements";
 import { queryAll, queryOne, runInTransaction } from "./db";
 import { computeEffectiveVipStatus, formatCardCode, generateQrToken, VipStatus } from "./auth";
 
 export interface ScoringSettings {
+  achievement_rewards: Record<string,number>;
   points_attendance: number;
   points_outcome: number;
   points_exact_score: number;
@@ -27,6 +29,7 @@ export async function getScoringSettings(): Promise<ScoringSettings> {
     return Number.isFinite(v) ? v : fallback;
   };
   return {
+    achievement_rewards: {...achievementDefaults,...JSON.parse(map.get("achievement_rewards") ?? "{}")},
     points_attendance: num("points_attendance", 10),
     points_outcome: num("points_outcome", 3),
     points_exact_score: num("points_exact_score", 10),
@@ -56,6 +59,7 @@ export async function updateScoringSettings(
       );
     };
 
+    if(patch.achievement_rewards) await upsert("achievement_rewards", JSON.stringify(patch.achievement_rewards));
     if (patch.points_attendance !== undefined) {
       await upsert("points_attendance", String(patch.points_attendance));
     }

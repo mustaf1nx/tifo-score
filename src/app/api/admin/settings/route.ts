@@ -1,3 +1,5 @@
+import { achievementDefaults } from "@/lib/achievements";
+import type { ScoringSettings } from "@/lib/scoring";
 import { NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/auth";
 import { updateScoringSettings } from "@/lib/scoring";
@@ -8,7 +10,20 @@ export async function PUT(request: Request) {
   }
 
   const body = await request.json().catch(() => ({}));
-  const patch: Record<string, number | boolean | string> = {};
+  const patch: Partial<ScoringSettings> = {};
+  if (body.achievement_rewards !== undefined) {
+    const rewards: Record<string, number> = {};
+    for (const id of Object.keys(achievementDefaults)) {
+      const n = body.achievement_rewards?.[id];
+      if (!Number.isSafeInteger(n) || n < 0 || n > 2147483647)
+        return NextResponse.json(
+          { error: "Укажите целое число монет от 0 до 2147483647" },
+          { status: 400 },
+        );
+      rewards[id] = n;
+    }
+    patch.achievement_rewards = rewards;
+  }
 
   for (const key of [
     "points_attendance",
@@ -23,10 +38,7 @@ export async function PUT(request: Request) {
     if (body[key] !== undefined) {
       const val = Number(body[key]);
       if (!Number.isFinite(val) || val < 0) {
-        return NextResponse.json(
-          { error: `Некорректное значение для ${key}` },
-          { status: 400 }
-        );
+        return NextResponse.json({ error: `Некорректное значение для ${key}` }, { status: 400 });
       }
       patch[key] = val;
     }

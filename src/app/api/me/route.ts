@@ -253,7 +253,7 @@ export async function GET() {
     ]);
   }
 
-  const [achStatsRow, refStatsRow] = await Promise.all([
+  const [achStatsRow, refStatsRow, grants] = await Promise.all([
     queryOne<{
       attendance_count: number;
       predictions_count: number;
@@ -274,6 +274,8 @@ export async function GET() {
        FROM users WHERE referred_by_user_id = $1`,
       [member.id]
     ),
+    queryAll<{id:number;achievement_id:string;points:number;pending:boolean;voided:boolean}>(
+      "SELECT id,achievement_id,points,notified_at IS NULL AND voided_at IS NULL AS pending,voided_at IS NOT NULL AS voided FROM point_ledger WHERE user_id=$1 AND achievement_id IS NOT NULL",[member.id]),
   ]);
 
   const achievements = computeAchievements({
@@ -284,6 +286,10 @@ export async function GET() {
     perfectQuizCount: achStatsRow?.perfect_quiz_count ?? 0,
     referralsConverted: refStatsRow?.converted_count ?? 0,
     vipActive: effectiveVipStatus === "active",
+  }).map(a=>{
+    const grant=grants.find(g=>g.achievement_id===a.id);
+    return {...a,reward:grant ? (grant.voided?0:grant.points) : settings.achievement_rewards[a.id],
+      grantId:grant?.id,pendingNotice:grant?.pending};
   });
 
   return NextResponse.json({

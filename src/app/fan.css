@@ -683,3 +683,10 @@
 @keyframes unlock-in {from {opacity:0;transform:translateY(24px) scale(.94)} to {opacity:1;transform:none}}
 @keyframes unlock-shield {0%{opacity:0;transform:perspective(260px) rotateY(-85deg) scale(.6)} 64%{opacity:1;transform:perspective(260px) rotateY(12deg) scale(1.12)} 100%{opacity:1;transform:none}}
 @keyframes unlock-shine {from{transform:translateX(-120%)}to{transform:translateX(120%)}}
+
+.badge-payout,.unlock-open>span>.unlock-amount {
+  display:inline-flex;align-items:center;gap:4px;font-size:14px;color:#ffda84;font-weight:800;margin-top:4px;
+}
+.badge-payout .coin {width:18px;height:18px}
+.unlock-open>span>.unlock-amount {display:flex;font-size:17px;margin:6px 0}
+.flying-award {position:fixed;pointer-events:none;z-index:90;filter:drop-shadow(0 0 9px #ffb12b)}

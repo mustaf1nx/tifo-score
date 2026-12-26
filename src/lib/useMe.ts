@@ -21,6 +21,7 @@ export interface LedgerItem {
     | "attendance"
     | "prediction_outcome"
     | "prediction_exact"
+    | "achievement"
     | "manual_adjustment"
     | "quiz"
     | "birthday"

@@ -1,4 +1,10 @@
+export const achievementDefaults: Record<string,number> = {
+  first_visit:5, iron_fan:15, legend:25, sniper:10, oracle:5, quiz_master:10, ambassador:15, vip_member:20
+};
 export interface Achievement {
+  reward?: number;
+  grantId?: number;
+  pendingNotice?: boolean;
   id: string;
   emoji: string;
   title: string;

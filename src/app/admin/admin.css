@@ -779,3 +779,10 @@
   box-shadow:0 0 0 2px #17171a;
 }
 .club-assets strong {font-size:13px;display:block;margin:6px 0}
+
+.award-settings {grid-column:1/-1;min-width:0;padding:14px;border-radius:18px;background:#ffffff05;border:1px solid #ffffff14}
+.award-settings legend {font-size:16px;font-weight:800;padding:0 6px}
+.award-settings p {font-size:13px;line-height:1.45;color:#c9c9cf;margin-bottom:10px}
+.award-settings label {display:grid;grid-template-columns:minmax(0,1fr) 22px 84px;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #ffffff10;font-size:14px;font-weight:650}
+.award-settings input {width:100%;padding:8px;border-radius:11px;background:#0f0f12;color:#ffda84;border:1px solid #ffffff22;text-align:center}
+.award-settings strong {display:block;color:#ffda84;font-size:14px;margin-top:14px}
