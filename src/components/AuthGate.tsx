@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Panel } from "./FanUI";
+import { SupportLinks } from "./SupportLinks";
 import Link from "next/link";
 import { ArrowRight, CreditCard, Goal, Gift, QrCode, Eye, EyeOff, Lock, Phone, ShieldCheck, User } from "lucide-react";
 
@@ -12,6 +14,7 @@ interface AuthGateProps {
 }
 
 export function AuthGate({ step, userFullName, initialError, onSuccess }: AuthGateProps) {
+  const [support, setSupport] = useState(false);
   const [mode, setMode] = useState<"register" | "login">("register");
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
@@ -272,6 +275,13 @@ export function AuthGate({ step, userFullName, initialError, onSuccess }: AuthGa
           </p>
         </div>
 
+        <button type="button" className="block mx-auto p-2 text-sm font-bold text-orange-400" onClick={() => setSupport(true)}>Поддержка</button>
+        {support && (
+          <Panel title="Поддержка" close={() => setSupport(false)}>
+            <p className="text-sm">Не получается войти? Напиши администратору. Не отправляй пароль или ссылку для входа.</p>
+            <SupportLinks />
+          </Panel>
+        )}
         <div className="flex items-center justify-center gap-2 text-xs text-zinc-500">
           <ShieldCheck className="h-4 w-4 text-zinc-500" />
           <span>United of Almaty · Madridistas Almaty</span>

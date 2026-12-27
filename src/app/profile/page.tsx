@@ -1,5 +1,6 @@
 "use client";
 
+import { SupportLinks } from "@/components/SupportLinks";
 import { supportLink } from "@/lib/support";
 import { Coins, Panel } from "@/components/FanUI";
 import { useState, useEffect } from "react";
@@ -551,12 +552,7 @@ export default function ProfilePage() {
                 <b className="text-xl select-all">{data.user.cardCode}</b>
               </div>
               <p className="text-sm">Не отправляй пароль, QR-код или ссылку для входа.</p>
-              {contact && (
-                <a className="block rounded-2xl bg-[#ff601f] p-3 text-center font-bold text-black"
-                  href={contact.href} target="_blank" rel="noopener noreferrer">
-                  Написать в {contact.name} ↗
-                </a>
-              )}
+              <SupportLinks contact={contact} />
             </>
           )}
           {panel === "Настройки" && (
