@@ -2031,6 +2031,18 @@ export default function AdminPage() {
                   </div>
                 </div>
 
+                <label className="block text-xs font-semibold text-zinc-300">
+                  Поддержка болельщиков
+                  <input
+                    type="text"
+                    placeholder="@telegram или +7… для WhatsApp"
+                    maxLength={100}
+                    value={settingsForm.support_telegram}
+                    onChange={e => setSettingsForm({...settingsForm, support_telegram: e.target.value})}
+                    className="mt-1 w-full rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-xs text-white"
+                  />
+                  <span className="mt-1 block font-normal">Этот контакт увидят болельщики в профиле.</span>
+                </label>
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-zinc-300">
                     Ссылка Kaspi Pay (для оплаты VIP)

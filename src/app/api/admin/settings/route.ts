@@ -1,3 +1,4 @@
+import { supportLink } from "@/lib/support";
 import { achievementDefaults } from "@/lib/achievements";
 import type { ScoringSettings } from "@/lib/scoring";
 import { NextResponse } from "next/server";
@@ -54,7 +55,11 @@ export async function PUT(request: Request) {
     patch.kaspi_phone = body.kaspi_phone.trim();
   }
   if (typeof body.support_telegram === "string") {
-    patch.support_telegram = body.support_telegram.trim();
+    const contact = body.support_telegram.trim();
+    if (contact && (contact.length > 100 || !supportLink(contact))) {
+      return NextResponse.json({error: "Укажи @имя в Telegram или номер WhatsApp с кодом страны"}, {status: 400});
+    }
+    patch.support_telegram = contact;
   }
   if (typeof body.telegram_chat_id === "string") {
     patch.telegram_chat_id = body.telegram_chat_id.trim();
