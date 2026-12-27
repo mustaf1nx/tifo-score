@@ -1,6 +1,7 @@
 "use client";
-import { Bell, Trophy, ChevronRight } from "lucide-react";
+import { Bell, Trophy, ChevronRight, Check, Gift } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import "./prize.css";
 import { Panel } from "./FanUI";
 
 type Notice = {
@@ -104,7 +105,7 @@ export function FanInbox() {
         </button>
       )}
       {open && (
-        <Panel title="Уведомления" close={() => setOpen(false)}>
+        <Panel className={items?.length ? "win-inbox" : ""} title="Уведомления" close={() => setOpen(false)}>
           {error && (
             <button className="text-sm font-bold" onClick={refresh}>
               {error} Обновить
@@ -119,27 +120,35 @@ export function FanInbox() {
             </div>
           )}
           {items?.map((n) => (
-            <article key={n.id} className="rounded-3xl bg-[#17171b] p-4 text-white break-words">
-              <div className="flex items-center gap-2 text-sm font-bold text-amber-300">
-                <Trophy size={18} />
-                Ты выиграл приз!
-                {!n.read_at && <span className="ml-auto size-2 rounded-full bg-orange-500" />}
-              </div>
-              <h3 className="my-2 text-xl font-black">{n.prize}</h3>
-              <p className="text-xs text-zinc-300">{n.event_label}</p>
-              <p className="text-xs text-zinc-400">{date.format(new Date(n.created_at))}</p>
-              <p className="mt-4 whitespace-pre-line text-sm">
-                {n.instructions || "Покажи карту болельщика организатору просмотра, чтобы забрать приз."}
-              </p>
+            <article key={n.id} className="win-ticket" data-new={!n.read_at}>
               {!n.read_at && (
-                <button
-                  type="button"
-                  onClick={() => mark(n.id)}
-                  className="mt-3 w-full rounded-xl bg-[#ff601f] p-3 text-sm font-bold text-black"
-                >
-                  Отметить прочитанным
-                </button>
+                <div className="win-scene" aria-hidden="true">
+                  {Array.from({ length: 32 }, (_, i) => (
+                    <i key={i} style={{
+                      left: (i % 2 ? 98 : 2) + (i % 2 ? -1 : 1) * ((i * 17) % 31) + "%",
+                      top: 8 + ((i * 37) % 83) + "%",
+                      rotate: (i * 79) % 180 + "deg",
+                      animationDelay: (i % 7) * 45 + "ms",
+                    }}/>
+                  ))}
+                  <div className="win-cup"/>
+                </div>
               )}
+              <div className="win-main">
+                {!n.read_at ? <strong>Ты выиграл!</strong> : <small><Trophy size={16}/>Твой выигрыш</small>}
+                <h3>{n.prize}</h3>
+                <p>{n.event_label}</p>
+                <time dateTime={n.created_at}>{date.format(new Date(n.created_at))}</time>
+              </div>
+              <div className="win-stub">
+                <b><Gift size={18}/>Как забрать приз</b>
+                <p>{n.instructions || "Покажи карту болельщика организатору просмотра, чтобы забрать приз."}</p>
+                {!n.read_at && (
+                  <button type="button" aria-label="Отметить прочитанным" onClick={() => mark(n.id)}>
+                    <Check size={19}/>Понятно, спасибо!
+                  </button>
+                )}
+              </div>
             </article>
           ))}
         </Panel>

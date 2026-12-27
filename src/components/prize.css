@@ -1,0 +1,57 @@
+.ts-panel.win-inbox {
+  background:#101012;color:#fff8ee;border:1px solid #ffffff1c;
+  scrollbar-width:thin;scrollbar-color:#585454 #101012;
+}
+.ts-panel.win-inbox>div {padding:0 12px 12px}
+.win-inbox .ts-panel-top {position:sticky;top:0;z-index:2;background:#101012;padding:12px 5px;margin:0}
+.win-inbox .ts-panel-top h2 {font-size:26px}
+.win-inbox .ts-panel-top button {background:#ffffff12;width:36px;height:36px}
+.win-ticket {
+  overflow:hidden;border-radius:21px;overflow-wrap:anywhere;text-align:center;
+  background:#1b1a1b;border:1px solid #ffffff17;
+}
+.win-ticket[data-new=true] {background:#1a1310;border-color:#ffac393b}
+.win-scene {
+  position:relative;isolation:isolate;height:clamp(108px,20dvh,165px);overflow:hidden;
+  background:linear-gradient(0deg,#1a1310,transparent 40%),
+    radial-gradient(ellipse at 50% 55%,#ffc13dad 0%,#f975164d 40%,#17090066 80%),
+    url("/stands.webp") center 63%/cover;
+}
+.win-cup {
+  position:absolute;inset:2% 0 0;background:url("/prize-cup.svg") center/contain no-repeat;
+  filter:drop-shadow(0 6px 8px #341100a8);
+}
+.win-scene i {position:absolute;width:5px;height:11px;background:#ff631e;border-radius:1px}
+.win-scene i:nth-child(3n) {background:#ffda5c;width:4px;height:7px}
+.win-scene i:nth-child(4n) {background:#fff6c1;width:3px;height:10px}
+.win-scene i:nth-child(5n) {background:#fffcec;width:5px;height:5px;border-radius:50%;box-shadow:0 0 8px 2px #ffc256}
+.win-main {padding:15px 16px 18px}
+.win-scene+.win-main {padding-top:0}
+.win-main strong {display:block;font:700 clamp(35px,10vw,44px)/1.18 Oswald,sans-serif;letter-spacing:-1.4px}
+.win-main small,.win-stub b,.win-stub button {display:flex;align-items:center;gap:8px}
+.win-main small {justify-content:center;color:#fff6e8;font-weight:700}
+.win-main h3 {margin:6px 0 10px;color:#ffce62;font-size:clamp(18px,5.3vw,22px);font-weight:850;line-height:1.2;text-wrap:balance}
+.win-main p,.win-main time {font-size:12px;line-height:1.45;color:#e0d6cd;text-wrap:balance}
+.win-main time {color:#baafa6}
+.win-stub {position:relative;text-align:left;background:#ffffff06;border-top:1px dashed #f1ce9345;padding:17px}
+.win-stub:before,.win-stub:after {content:"";position:absolute;top:-9px;left:-9px;width:18px;height:18px;border-radius:50%;background:#101012}
+.win-stub:after {left:auto;right:-9px}
+.win-stub b {font-size:14px;font-weight:800}
+.win-stub svg {color:#ff772f}
+.win-stub p {margin-top:6px;font-size:14px;color:#e7dfd9;line-height:1.45;white-space:pre-line}
+.win-stub button {width:100%;margin-top:15px;justify-content:center;padding:13px 8px;background:#ff651f;color:#100c09;border-radius:14px;font-weight:800;font-size:15px}
+.win-stub button svg {color:inherit}
+@media (prefers-reduced-motion:no-preference) {
+  .win-cup {animation:win-lift .85s cubic-bezier(.22,.9,.32,1.22) both}
+  .win-scene i {animation:win-shower 1.65s ease-out both}
+  @keyframes win-lift {
+    from {opacity:0;transform:translateY(45%) scale(.55) rotate(-12deg)}
+    68% {opacity:1;transform:translateY(-3%) scale(1.04) rotate(4deg)}
+    to {transform:none}
+  }
+  @keyframes win-shower {
+    from {opacity:0;transform:translateY(-140px) rotate(0deg)}
+    40% {opacity:1}
+    to {transform:translateY(0) rotate(540deg)}
+  }
+}

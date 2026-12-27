@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 168" fill="none">
+<defs>
+ <linearGradient id="gold">
+  <stop stop-color="#7a3204"/><stop offset=".08" stop-color="#ffd054"/><stop offset=".18" stop-color="#fffaca"/><stop offset=".28" stop-color="#ffda65"/><stop offset=".46" stop-color="#d7850a"/><stop offset=".65" stop-color="#ffbf2d"/><stop offset=".81" stop-color="#974003"/><stop offset=".94" stop-color="#ffca4b"/><stop offset="1" stop-color="#fff6ab"/>
+ </linearGradient>
+ <linearGradient id="shade" x2="0" y2="1">
+  <stop stop-color="#ffefac" stop-opacity=".7"/><stop offset=".15" stop-color="#f6a011" stop-opacity=".1"/><stop offset=".7" stop-color="#e46709" stop-opacity="0"/><stop offset=".93" stop-color="#702600" stop-opacity=".8"/><stop offset="1" stop-color="#ffde75"/>
+ </linearGradient>
+ <linearGradient id="base"><stop stop-color="#080809"/><stop offset=".18" stop-color="#524138"/><stop offset=".32" stop-color="#261a13"/><stop offset=".85" stop-color="#100d0b"/><stop offset="1" stop-color="#645643"/></linearGradient>
+ <linearGradient id="ring" x2=".2" y2="1"><stop stop-color="#fff9c0"/><stop offset=".45" stop-color="#ffac19"/><stop offset=".7" stop-color="#ab4201"/><stop offset="1" stop-color="#ffda55"/></linearGradient>
+ <path id="handle" d="M49 32C31 19 10 28 16 49Q21 69 56 80" stroke="url(#ring)" stroke-width="10"/>
+ <path id="bowl" d="M40 21Q43 94 90 105Q137 94 140 21Q90 27 40 21Z"/>
+ <path id="spark" d="M0 -16 Q1 -1 14 0 Q1 1 0 16 Q-1 1 -14 0 Q-1 -1 0 -16" fill="#fffde0"/>
+</defs>
+<use href="#handle"/><use href="#handle" transform="translate(180) scale(-1 1)"/>
+<path d="M81 94Q86 120 65 125V130H115V125Q94 120 99 94Z" fill="url(#gold)"/>
+<rect x="77" y="104" width="26" height="6" rx="3" fill="url(#gold)"/>
+<path d="M56 128H124L130 151H50Z" fill="url(#base)" stroke="#ffcb57"/>
+<rect x="47" y="150" width="86" height="6" rx="2" fill="url(#gold)"/>
+<rect x="61" y="124" width="58" height="5" rx="2" fill="url(#gold)"/>
+<circle cx="90" cy="139" r="5" fill="#ff601f"/>
+<use href="#bowl" fill="url(#gold)"/><use href="#bowl" fill="url(#shade)"/>
+<path d="M46 28Q51 81 83 98Q56 78 57 29Z" fill="#fff9bc" opacity=".45"/>
+<path d="M38 17Q90 22 142 17V25Q90 30 38 25Z" fill="url(#gold)" stroke="#ffed9d"/>
+<ellipse cx="90" cy="17" rx="52" ry="4" fill="#9e4a04" stroke="#ffe994" stroke-width="2"/>
+<path d="M90 39L96 52L111 54L100 64L103 79L90 72L77 79L80 64L69 54L84 52Z" fill="url(#ring)" stroke="#fff3a1" stroke-width="2"/>
+<use href="#spark" x="54" y="21"/><use href="#spark" transform="translate(131 69) scale(.7)"/>
+</svg>
