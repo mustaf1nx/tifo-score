@@ -9,7 +9,7 @@ const hosts = new Set([
 ]);
 
 export function validMapLink(input: string): boolean {
-  if (input.length > 2048) return false;
+  if (input.length > 2048 || /[\r\n]/.test(input)) return false;
   try {
     const url = new URL(input);
     return (

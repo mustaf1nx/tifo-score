@@ -15,8 +15,9 @@ export function VenueFields({ value, onChange }: { value: Venue; onChange: (next
     <div className="venue-fields min-w-0 space-y-3 sm:col-span-2">
       <label className="block text-xs font-semibold text-zinc-300">
         Название и адрес
-        <input
-          className={field}
+        <textarea
+          rows={2}
+          className={field + " resize-y font-normal"}
           maxLength={140}
           required
           placeholder="Бар, город, улица и дом"
@@ -26,9 +27,11 @@ export function VenueFields({ value, onChange }: { value: Venue; onChange: (next
       </label>
       <label className="block text-xs font-semibold text-zinc-300">
         Ссылка 2ГИС
-        <input
-          type="url"
-          className={field}
+        <textarea
+          rows={3}
+          inputMode="url"
+          spellCheck={false}
+          className={field + " resize-y break-all font-normal"}
           maxLength={2048}
           placeholder="https://2gis.kz/…"
           autoCapitalize="none"
