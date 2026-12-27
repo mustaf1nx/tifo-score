@@ -59,6 +59,7 @@ export function MatchCalendar({
 }
 function Schedule({ club, matches }: { club: ClubItem; matches: MatchItem[] }) {
   const [games, set] = useState<Game[] | null>();
+  const [cached, setCached] = useState<string | null>(null);
   const [attempt, retry] = useState(0);
   useEffect(() => {
     if (!club.calendarTeam) return;
@@ -69,7 +70,10 @@ function Schedule({ club, matches }: { club: ClubItem; matches: MatchItem[] }) {
         if (!r.ok) throw Error();
         const result = await r.json();
         if (result.team !== club.calendarTeam) throw Error();
-        if (!controller.signal.aborted) set(result.games);
+        if (!controller.signal.aborted) {
+          setCached(result.cachedAt);
+          set(result.games);
+        }
       })
       .catch(() => {
         if (!controller.signal.aborted) set(null);
@@ -130,7 +134,8 @@ function Schedule({ club, matches }: { club: ClubItem; matches: MatchItem[] }) {
                 </time>
                 <div className="min-w-0 border-l border-white/15 pl-3 text-sm font-bold">
                   <div>
-                    <div>{g.home}</div><div>{g.away}</div>
+                    <div>{g.home}</div>
+                    <div>{g.away}</div>
                   </div>
                   <div className="mt-1 text-xs font-normal text-zinc-400">
                     {g.league}
@@ -142,7 +147,8 @@ function Schedule({ club, matches }: { club: ClubItem; matches: MatchItem[] }) {
           </ol>
           {external && !!games?.length && (
             <p className="mt-2 text-xs text-zinc-400">
-              Расписание ESPN · Просмотры в баре объявляем отдельно
+              ESPN{cached ? " · Сохранено " + day.format(new Date(cached)) : ""} · Просмотры в баре
+              объявляем отдельно
             </p>
           )}
         </>
