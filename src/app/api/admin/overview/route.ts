@@ -473,6 +473,8 @@ export async function GET() {
       is_open: boolean;
       points_reward: number;
       votes_count: number;
+      from_lineup:boolean;
+      lineup_ready:boolean;
     }>(
       `SELECT p.*, (SELECT COUNT(*)::int FROM motm_votes v WHERE v.poll_id = p.id) AS votes_count
        FROM motm_polls p`
@@ -569,6 +571,7 @@ export async function GET() {
         ? {
             id: mp.id,
             candidates: mp.candidates_json,
+            automatic:mp.from_lineup,ready:mp.lineup_ready,
             isOpen: mp.is_open,
             pointsReward: mp.points_reward,
             votesCount: mp.votes_count,

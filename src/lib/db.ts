@@ -381,6 +381,9 @@ async function initSchemaAndSeed(pool: Pool): Promise<void> {
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
 
+      ALTER TABLE motm_polls ADD COLUMN IF NOT EXISTS from_lineup BOOLEAN NOT NULL DEFAULT FALSE;
+      ALTER TABLE motm_polls ADD COLUMN IF NOT EXISTS lineup_ready BOOLEAN NOT NULL DEFAULT TRUE;
+      ALTER TABLE football_cache ADD COLUMN IF NOT EXISTS fetched_at TIMESTAMPTZ;
       CREATE TABLE IF NOT EXISTS motm_votes (
         id SERIAL PRIMARY KEY,
         poll_id INTEGER NOT NULL REFERENCES motm_polls(id) ON DELETE CASCADE,

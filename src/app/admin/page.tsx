@@ -1,5 +1,6 @@
 "use client";
 
+import AdminMvp from "@/components/AdminMvp";
 import { achievementDefaults, computeAchievements } from "@/lib/achievements";
 import { VenueEditor, VenueFields } from "@/components/VenueFields";
 import { AdminGamePicker } from "@/components/AdminGamePicker";
@@ -99,6 +100,7 @@ interface AdminOverview {
     prediction_count: number;
     rsvp_count?: number;
     motm_poll?: {
+      automatic: boolean; ready: boolean;
       id: number;
       candidates: string[];
       isOpen: boolean;
@@ -334,7 +336,7 @@ export default function AdminPage() {
     code: string;
     recorded: boolean;
   } | null>(null);
-  const [motmDraft, setMotmDraft] = useState<Record<number, string>>({});
+
 
   const [settingsSaved, setSettingsSaved] = useState(false);
   const [toast, setToast] = useState<{ type: "ok" | "err"; text: string } | null>(null);
@@ -467,24 +469,6 @@ export default function AdminPage() {
     } finally {
       setScanBusy(false);
     }
-  }
-
-  async function handleSaveMotm(matchId: number) {
-    const saved = data?.matches.find((m) => m.id === matchId)?.motm_poll?.candidates;
-    const raw = (motmDraft[matchId] ?? saved?.join(", ") ?? "").trim();
-    const candidates = raw.split(",").map((s) => s.trim()).filter(Boolean);
-    const res = await fetch(`/api/admin/matches/${matchId}/motm`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ candidates, isOpen: true, pointsReward: 2 }),
-    });
-    const json = await res.json();
-    if (!res.ok) {
-      notify("err", json.error || "Ошибка MOTM");
-      return;
-    }
-    notify("ok", "Список игроков сохранён. Голосование откроется после ввода итогового счёта");
-    await loadOverview();
   }
 
   async function handleTestTelegram() {
@@ -1536,38 +1520,7 @@ export default function AdminPage() {
 
                   <VenueEditor key={JSON.stringify([m.id,m.location,m.map_url])} match={m} onSaved={loadOverview} notify={notify} />
 
-                  {/* MOTM Poll Editor */}
-                  <div className="rounded-2xl border border-amber-400/20 bg-[#0b0d12] p-3.5 space-y-2">
-                    <div className="flex items-center justify-between text-xs font-bold text-amber-300">
-                      <span>⭐ Голосование «Игрок матча» (MOTM)</span>
-                      {m.motm_poll && (
-                        <span className="text-[11px] text-zinc-400">
-                          Голосов: {m.motm_poll.votesCount}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        placeholder="Игроки через запятую (напр. Бруну, Мейну, Рашфорд)"
-                        value={
-                          motmDraft[m.id] ??
-                          (m.motm_poll ? m.motm_poll.candidates.join(", ") : "")
-                        }
-                        onChange={(e) =>
-                          setMotmDraft((prev) => ({ ...prev, [m.id]: e.target.value }))
-                        }
-                        className="flex-1 rounded-xl border border-white/10 bg-[#13161d] px-3 py-2 text-xs text-white"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => handleSaveMotm(m.id)}
-                        className="shrink-0 rounded-xl bg-amber-400 px-3.5 py-2 text-xs font-extrabold text-black"
-                      >
-                        {m.motm_poll ? "Обновить" : "Сохранить"}
-                      </button>
-                    </div>
-                  </div>
+                  <AdminMvp match={m} onReload={loadOverview} notify={notify} />
                 </div>
               );
             })}
