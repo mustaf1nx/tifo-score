@@ -260,6 +260,11 @@ export function MatchPredictionCard({
               <span className="ml-3 inline-flex items-center gap-1 align-middle text-sm" aria-label={"За посещение +" + pointsAttendance}><span className="coin" aria-hidden/>+{pointsAttendance}</span>
             </button>}
           </div>
+          {!match.checkedInAt && pointsAttendance > 0 && (
+            <p className="text-center text-xs leading-5 text-zinc-300">
+              Покажи QR на входе — получишь монеты после сканирования
+            </p>
+          )}
           {confirmCancel && match.userRsvp && !live && !match.checkedInAt && (
             <Panel title="Вы точно не придёте?" close={() => setConfirmCancel(false)} className="rsvp-confirm">
               <div>

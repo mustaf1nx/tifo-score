@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useState, useCallback } from "react";
-import { Coins } from "./FanUI";
+import { Coins, Panel } from "./FanUI";
 import { UnlockToast } from "./UnlockToast";
 import type { MeData } from "@/lib/useMe";
 import Link from "next/link";
@@ -23,6 +23,7 @@ export function AppShell(props: AppShellProps) {
 }
 
 function MemberShell({ children, member }: AppShellProps) {
+  const [showGuide, setShowGuide] = useState(false);
   const [landed, setLanded] = useState<Set<number>>(() => new Set());
   const onLand = useCallback(
     (id: number) => setLanded((prev) => (prev.has(id) ? prev : new Set(prev).add(id))),
@@ -52,15 +53,18 @@ function MemberShell({ children, member }: AppShellProps) {
             aria-label="Tifo Score"
             className="h-8 w-24 bg-[url('/tifo.webp')] bg-contain bg-left bg-no-repeat"
           />
-          <Link
+          <button
+            type="button"
             data-coin-balance
-            href="/rewards"
+            aria-haspopup="dialog"
+            aria-label={`Баланс ${balance}. Как заработать монеты?`}
+            onClick={() => setShowGuide(true)}
             className="ml-auto mr-2 flex items-center gap-1 rounded-full border border-amber-400/25 bg-amber-400/10 px-2 py-1 text-sm font-bold text-amber-200"
           >
             <span className="coin" aria-hidden />
             {balance}
             <span className="sr-only"> монет</span>
-          </Link>
+          </button>
           <a
             href="/profile#qr"
             className="flex items-center gap-1 rounded-full bg-white/10 px-3 py-2 text-xs font-bold"
@@ -70,6 +74,27 @@ function MemberShell({ children, member }: AppShellProps) {
         </div>
       </header>
 
+      {showGuide && (
+        <Panel title="Как заработать монеты?" close={() => setShowGuide(false)} className="coin-guide">
+          <section className="rounded-3xl bg-[#18181b] px-4 text-white divide-y divide-white/10">
+            {[
+              ["Просмотр", "Покажи «Мой QR» на входе. «Я приду» только подтверждает планы.", member.settings.points_attendance],
+              ["Точный счёт", "Сохрани прогноз до начала матча.", member.settings.points_exact_score],
+              ["Верный исход", "Угадай победителя или ничью. За точный счёт начисляется только его награда.", member.settings.points_outcome],
+              ["Приглашение", "Отправь ссылку из профиля. После первого просмотра друга монеты получите оба.", member.settings.points_referral],
+            ].map(([title, hint, amount]) => Number(amount) > 0 && (
+              <div key={title} className="py-3">
+                <div className="flex flex-wrap justify-between gap-1 text-sm font-bold">
+                  {title}<Coins plus amount={Number(amount)} />
+                </div>
+                <p className="mt-1 text-[13px] leading-snug text-zinc-300">{hint}</p>
+              </div>
+            ))}
+          </section>
+          <p className="text-sm leading-snug">Ещё монеты можно получить за квизы и достижения. Все начисления — в профиле в «Истории монет».</p>
+          <Link href="/rewards" onClick={() => setShowGuide(false)} className="block rounded-2xl bg-[#ff601f] p-3 text-center font-bold text-black">Посмотреть подарки</Link>
+        </Panel>
+      )}
       {/* Main Content */}
       <main className="mx-auto w-full max-w-md flex-1 px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))]">
         <DisplayBalance.Provider value={balance}>{children}</DisplayBalance.Provider>

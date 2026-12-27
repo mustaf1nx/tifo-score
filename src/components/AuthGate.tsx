@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, CreditCard, Eye, EyeOff, Lock, Phone, ShieldCheck, User } from "lucide-react";
+import { ArrowRight, CreditCard, Goal, Gift, QrCode, Eye, EyeOff, Lock, Phone, ShieldCheck, User } from "lucide-react";
 
 interface AuthGateProps {
   step: "auth" | "issue_card";
@@ -78,18 +78,27 @@ export function AuthGate({ step, userFullName, initialError, onSuccess }: AuthGa
     return (
       <div className="ts-auth min-h-dvh bg-[#0b0b0d] text-white flex flex-col items-center justify-center px-5 py-8">
         <div className="w-full max-w-md space-y-6">
-          <h1 className="ts-title">Карта болельщика</h1>
+          <h1 className="ts-title text-balance">Добро пожаловать в Tifo Score!</h1>
           <div className="ts-pass">
             <span className="ts-logo" />
             <span className="ts-owner">
-              <span>Владелец карты</span>
+              <span>Карта болельщика</span>
               <b>{userFullName}</b>
             </span>
             <CreditCard className="row-start-2 justify-self-end" size={38} />
           </div>
-          <p className="ts-muted">
-            После выпуска на карте появится QR-код. Покажите его на входе, чтобы отметить посещение.
-          </p>
+          <ul className="space-y-4 text-sm leading-snug">
+            {[
+              { Icon: Goal, title: "Вступи в свой клуб", hint: "На странице «Матчи» выбери клуб и сделай прогноз." },
+              { Icon: QrCode, title: "Приходи на просмотр", hint: "Покажи «Мой QR» на входе. После сканирования получишь монеты." },
+              { Icon: Gift, title: "Выбирай подарки", hint: "Смотри, что уже доступно в разделе «Бонусы»." },
+            ].map(({ Icon, title, hint }) => (
+              <li key={title} className="flex gap-3">
+                <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-orange-500/10 text-[#ff702e]"><Icon size={21} /></span>
+                <div><b className="block mb-1">{title}</b><span className="text-zinc-300">{hint}</span></div>
+              </li>
+            ))}
+          </ul>
 
           {error && (
             <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-300">

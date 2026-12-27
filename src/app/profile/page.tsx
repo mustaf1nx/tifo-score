@@ -1,9 +1,11 @@
 "use client";
 
+import { supportLink } from "@/lib/support";
 import { Coins, Panel } from "@/components/FanUI";
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import {
+  Headset,
   Cake,
   Check,
   Copy,
@@ -324,9 +326,11 @@ export default function ProfilePage() {
     { name: "Достижения", icon: Trophy, visible: !!data.achievements?.length },
     { name: "История монет", icon: History, visible: true },
     { name: "Пригласить друга", icon: UserPlus, visible: !!invite },
+    { name: "Поддержка", icon: Headset, visible: true },
     { name: "Настройки", icon: Settings, visible: true },
   ];
 
+  const contact = supportLink(data.settings.support_telegram);
   return (
     <AppShell member={data}>
       <div className="flex items-center justify-between mb-5">
@@ -537,6 +541,22 @@ export default function ProfilePage() {
                 Приглашено · {data.referrals.invitedCount} &nbsp; Пришли ·{" "}
                 {data.referrals.convertedCount}
               </p>
+            </>
+          )}
+          {panel === "Поддержка" && (
+            <>
+              <p className="text-sm">Вопрос по монетам, карте или VIP? Напиши администратору{contact ? "" : " в чате своего клуба"}. Укажи номер карты и опиши, что произошло.</p>
+              <div className="rounded-2xl bg-[#18181b] p-4 text-white">
+                <div className="text-sm text-zinc-300">Номер карты</div>
+                <b className="text-xl select-all">{data.user.cardCode}</b>
+              </div>
+              <p className="text-sm">Не отправляй пароль, QR-код или ссылку для входа.</p>
+              {contact && (
+                <a className="block rounded-2xl bg-[#ff601f] p-3 text-center font-bold text-black"
+                  href={contact.href} target="_blank" rel="noopener noreferrer">
+                  Написать в {contact.name} ↗
+                </a>
+              )}
             </>
           )}
           {panel === "Настройки" && (
