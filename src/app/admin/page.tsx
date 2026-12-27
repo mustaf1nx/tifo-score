@@ -283,10 +283,19 @@ export default function AdminPage() {
     homeTeam: "",
     awayTeam: "",
     tournament: "Премьер-лига",
-    mapUrl: "",
-    location: "Бар «Профсоюз», Алматы, ул. Досмухамедова 68б",
-    kickoffAt: "2027-01-03T21:30:00+05:00",
+    kickoffAt: "",
   });
+  const [venueOverride, setVenueOverride] = useState<{location: string; mapUrl: string} | null>(null);
+  const newClubId = data?.clubs.find(c => c.id === newMatch.clubId)?.id ?? data?.clubs[0]?.id;
+  // The overview orders matches by kickoff_at DESC, id DESC.
+  const previousMatch = showNewMatch && data?.matches.find(m =>
+    m.club_id === newClubId && m.location?.trim() &&
+    (!newMatch.kickoffAt || Date.parse(m.kickoff_at) < Date.parse(newMatch.kickoffAt))
+  );
+  const newVenue = venueOverride ?? {
+    location: previousMatch ? previousMatch.location : "",
+    mapUrl: previousMatch ? previousMatch.map_url ?? "" : "",
+  };
 
   // Editable settings form
   const [settingsForm, setSettingsForm] = useState({
@@ -717,12 +726,14 @@ export default function AdminPage() {
     const res = await fetch("/api/admin/matches", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(newMatch),
+      body: JSON.stringify({ ...newMatch, clubId: newClubId, ...newVenue }),
     });
     if (res.ok) {
       setShowNewMatch(false);
+      setVenueOverride(null);
       setNewMatch({
         ...newMatch,
+        kickoffAt: "",
         homeTeam: "",
         awayTeam: "",
       });
@@ -1237,7 +1248,10 @@ export default function AdminPage() {
               <h2 className="text-base font-extrabold">Матчи и расчёт баллов</h2>
               <button
                 type="button"
-                onClick={() => setShowNewMatch((v) => !v)}
+                onClick={() => {
+                  setVenueOverride(null);
+                  setShowNewMatch((v) => !v);
+                }}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-3 py-2 text-xs font-bold text-white hover:bg-white/15"
               >
                 <Plus className="h-4 w-4" />
@@ -1259,10 +1273,12 @@ export default function AdminPage() {
                 <div className="text-sm font-bold">Добавить матч</div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <select
-                    value={newMatch.clubId}
-                    onChange={(e) =>
-                      setNewMatch({ ...newMatch, clubId: Number(e.target.value) })
-                    }
+                    aria-label="Сообщество"
+                    value={newClubId ?? ""}
+                    onChange={(e) => {
+                      setVenueOverride(null);
+                      setNewMatch({ ...newMatch, clubId: Number(e.target.value) });
+                    }}
                     className="rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-xs text-white"
                   >
                     {data.clubs.map((c) => (
@@ -1304,7 +1320,24 @@ export default function AdminPage() {
                     }
                     className="rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-xs text-white"
                   />
-                  <VenueFields value={newMatch} onChange={v=>setNewMatch({...newMatch,...v})} />
+                  {previousMatch && (
+                    <div className="venue-source sm:col-span-2 text-xs text-zinc-300">
+                      {venueOverride ? (
+                        <button type="button" className="py-1 font-bold text-orange-400" onClick={() => setVenueOverride(null)}>
+                          Вернуть место прошлого матча
+                        </button>
+                      ) : (
+                        <>Место из матча «{previousMatch.home_team} — {previousMatch.away_team}»</>
+                      )}
+                    </div>
+                  )}
+                  <VenueFields value={newVenue} onChange={setVenueOverride} />
+                  {previousMatch && previousMatch.map_url && newVenue.mapUrl === previousMatch.map_url &&
+                    newVenue.location.trim() !== previousMatch.location.trim() && (
+                      <p className="sm:col-span-2 text-xs text-amber-300">
+                        Адрес изменился. Проверьте ссылку на карту или очистите её для поиска по адресу.
+                      </p>
+                    )}
                 </div>
                 <button
                   type="submit"

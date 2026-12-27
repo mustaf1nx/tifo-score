@@ -1,6 +1,6 @@
 import { invalidMapLink, validMapLink } from "@/lib/venue";
 import { NextResponse } from "next/server";
-import { DEFAULT_VIEWING_LOCATION, queryOne } from "@/lib/db";
+import { queryOne } from "@/lib/db";
 import { isAdminAuthenticated } from "@/lib/auth";
 
 export async function POST(request: Request) {
@@ -17,7 +17,10 @@ export async function POST(request: Request) {
   const homeTeam = String(body.homeTeam ?? "").trim();
   const awayTeam = String(body.awayTeam ?? "").trim();
   const tournament = String(body.tournament ?? "Матч клуба").trim();
-  const location = String(body.location ?? "").trim().slice(0, 140) || DEFAULT_VIEWING_LOCATION;
+  const location = String(body.location ?? "").trim().slice(0, 140);
+  if (!location) {
+    return NextResponse.json({ error: "Укажите место просмотра" }, { status: 400 });
+  }
   const kickoffAt = String(body.kickoffAt ?? "").trim();
   const isClubViewing = body.isClubViewing !== false;
 
