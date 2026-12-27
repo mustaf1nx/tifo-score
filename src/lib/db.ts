@@ -103,6 +103,16 @@ async function initSchemaAndSeed(pool: Pool): Promise<void> {
 
       ALTER TABLE matches ADD COLUMN IF NOT EXISTS map_url TEXT;
 
+      CREATE TABLE IF NOT EXISTS football_cache (
+        cache_key TEXT PRIMARY KEY,
+        payload JSONB,
+        retry_at TIMESTAMPTZ
+      );
+      CREATE TABLE IF NOT EXISTS football_credentials (
+        singleton BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (singleton),
+        api_key TEXT NOT NULL
+      );
+
       CREATE TABLE IF NOT EXISTS predictions (
         id SERIAL PRIMARY KEY,
         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

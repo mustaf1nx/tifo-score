@@ -17,6 +17,7 @@ export async function GET() {
       "users",
       "club_memberships",
       "matches",
+      "football_cache",
       "predictions",
       "checkins",
       "match_draws",
