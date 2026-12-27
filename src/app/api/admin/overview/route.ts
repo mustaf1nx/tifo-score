@@ -289,8 +289,8 @@ export async function GET() {
        FROM club_memberships cm
        JOIN clubs c ON c.id = cm.club_id`
     ),
-    queryAll<{ user_id: number; match_id: number; home_score: number; away_score: number }>(
-      `SELECT user_id, match_id, home_score, away_score FROM predictions`
+    queryAll<{ user_id: number; match_id: number; home_score: number; away_score: number; updated_at: Date }>(
+      `SELECT user_id, match_id, home_score, away_score, updated_at FROM predictions ORDER BY updated_at DESC`
     ),
     queryAll<{
       id: number;
@@ -501,11 +501,11 @@ export async function GET() {
 
   const predMap = new Map<
     number,
-    Array<{ match_id: number; home_score: number; away_score: number }>
+    Array<Omit<(typeof predictions)[number], "user_id">>
   >();
   for (const p of predictions) {
     const list = predMap.get(p.user_id) ?? [];
-    list.push({ match_id: p.match_id, home_score: p.home_score, away_score: p.away_score });
+    list.push({ match_id: p.match_id, home_score: p.home_score, away_score: p.away_score, updated_at: p.updated_at });
     predMap.set(p.user_id, list);
   }
 

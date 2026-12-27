@@ -119,7 +119,7 @@ interface AdminOverview {
     attendanceCount: number;
     isVipIntent: boolean;
     clubs: Array<{ id: number; name: string; badge_text: string }>;
-    predictions: Array<{ match_id: number; home_score: number; away_score: number }>;
+    predictions: Array<{ match_id: number; home_score: number; away_score: number; updated_at: string }>;
   }>;
   recentCheckins: Array<{
     id: number;
@@ -863,6 +863,21 @@ export default function AdminPage() {
   const activeMatch = data.matches.find((m) => m.id === selectedMatchId);
   const role = data.currentAdmin?.role ?? "owner";
   const isOwner = role === "owner";
+  type FanPrediction = (typeof data.users)[number]["predictions"][number] & {
+    id: number;
+    name: string;
+    card: string | null;
+  };
+  const predictionsByMatch = new Map<number, FanPrediction[]>();
+  if (isOwner && tab === "matches") {
+    for (const user of data.users) {
+      for (const p of user.predictions) {
+        const rows = predictionsByMatch.get(p.match_id) ?? [];
+        rows.push({ ...p, id: user.id, name: user.fullName, card: user.cardCode });
+        predictionsByMatch.set(p.match_id, rows);
+      }
+    }
+  }
   const isPartner = role === "partner";
 
   const sections = [
@@ -1325,6 +1340,8 @@ export default function AdminPage() {
               <AdminClubsCard clubs={data.clubs} visuals={data.visuals} onReload={loadOverview} onNotify={notify} />
             </details>
             {data.matches.map((m) => {
+              const forecasts = predictionsByMatch.get(m.id) ?? [];
+              forecasts.sort((a,b) => b.updated_at.localeCompare(a.updated_at));
               const inp = scoreInputs[m.id] ?? { home: "", away: "" };
               return (
                 <div
@@ -1384,6 +1401,27 @@ export default function AdminPage() {
                     </div>
                   </div>
 
+                  {isOwner && (
+                    <details className="match-forecasts rounded-2xl border border-white/10 bg-black/20">
+                      <summary className="cursor-pointer p-3 text-sm font-bold text-orange-400">
+                        Прогнозы болельщиков · {forecasts.length}
+                      </summary>
+                      <div className="max-h-80 overflow-y-auto px-3 pb-2">
+                        {forecasts.length === 0 && <p className="pb-2 text-sm text-zinc-300">Пока никто не сделал прогноз</p>}
+                        {forecasts.map(p => (
+                          <div key={p.id} className="flex items-center justify-between gap-2 border-t border-white/10 py-3">
+                            <div className="min-w-0 break-words">
+                              <b className="text-sm text-white">{p.name}</b>
+                              <div className="text-xs text-zinc-400">{p.card && p.card + " · "}{formatTs(p.updated_at)}</div>
+                            </div>
+                            <strong className="shrink-0 rounded-xl bg-orange-500/10 px-3 py-1 text-lg tabular-nums text-orange-400">
+                              {p.home_score} : {p.away_score}
+                            </strong>
+                          </div>
+                        ))}
+                      </div>
+                    </details>
+                  )}
                   <details className="visual-settings">
                     <summary>Фон матча · {data.visuals["match-bg-"+m.id] ? "Свой" : data.visuals["club-bg-"+m.club_id] ? "От клуба" : "Стандартный"}</summary>
                     <RewardImageControl kind="match-bg" id={m.id} name={m.home_team+" — "+m.away_team}
