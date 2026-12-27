@@ -1,5 +1,6 @@
 "use client";
 
+import { LineupPanel } from "./LineupPanel";
 import { venueLink } from "@/lib/venue";
 import { Panel } from "@/components/FanUI";
 import { matchTheme } from "@/lib/clubTheme";
@@ -242,6 +243,7 @@ export function MatchPredictionCard({
         )}
       </div>
       <div className="space-y-3 p-4">
+        <LineupPanel key={match.id} match={match} now={nowMs} />
         {!finished && <>
           <div className="flex items-center gap-2 text-sm">
             <MapPin size={20} className="shrink-0 text-orange-500"/>
