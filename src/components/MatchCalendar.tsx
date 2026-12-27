@@ -59,6 +59,7 @@ export function MatchCalendar({
 }
 function Schedule({ club, matches }: { club: ClubItem; matches: MatchItem[] }) {
   const [games, set] = useState<Game[] | null>();
+  const [leagueOnly, setLeagueOnly] = useState(false);
   const [cached, setCached] = useState<string | null>(null);
   const [attempt, retry] = useState(0);
   useEffect(() => {
@@ -71,6 +72,7 @@ function Schedule({ club, matches }: { club: ClubItem; matches: MatchItem[] }) {
         const result = await r.json();
         if (result.team !== club.calendarTeam) throw Error();
         if (!controller.signal.aborted) {
+          setLeagueOnly(result.leagueOnly);
           setCached(result.cachedAt);
           set(result.games);
         }
@@ -147,8 +149,9 @@ function Schedule({ club, matches }: { club: ClubItem; matches: MatchItem[] }) {
           </ol>
           {external && !!games?.length && (
             <p className="mt-2 text-xs text-zinc-400">
-              ESPN{cached ? " · Сохранено " + day.format(new Date(cached)) : ""} · Просмотры в баре
-              объявляем отдельно
+              {leagueOnly ? "OpenFootball · Только чемпионат" : "ESPN"}
+              {cached ? " · Сохранено " + day.format(new Date(cached)) : ""} · Просмотры в баре объявляем
+              отдельно
             </p>
           )}
         </>
