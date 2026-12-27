@@ -1,3 +1,4 @@
+import { invalidMapLink, validMapLink } from "@/lib/venue";
 import { NextResponse } from "next/server";
 import { DEFAULT_VIEWING_LOCATION, queryOne } from "@/lib/db";
 import { isAdminAuthenticated } from "@/lib/auth";
@@ -8,6 +9,10 @@ export async function POST(request: Request) {
   }
 
   const body = await request.json().catch(() => ({}));
+  const mapUrl = String(body.mapUrl ?? "").trim();
+  if (mapUrl && !validMapLink(mapUrl)) {
+    return NextResponse.json({ error: invalidMapLink }, { status: 400 });
+  }
   const clubId = Number(body.clubId);
   const homeTeam = String(body.homeTeam ?? "").trim();
   const awayTeam = String(body.awayTeam ?? "").trim();
@@ -24,10 +29,10 @@ export async function POST(request: Request) {
   }
 
   const created = await queryOne<{ id: number }>(
-    `INSERT INTO matches (club_id, home_team, away_team, tournament, location, kickoff_at, is_club_viewing)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
+    `INSERT INTO matches (club_id, home_team, away_team, tournament, location, kickoff_at, is_club_viewing, map_url)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
      RETURNING id`,
-    [clubId, homeTeam, awayTeam, tournament, location, kickoffAt, isClubViewing]
+    [clubId, homeTeam, awayTeam, tournament, location, kickoffAt, isClubViewing, mapUrl || null]
   );
 
   return NextResponse.json({ ok: true, matchId: created!.id }, { status: 201 });

@@ -1,3 +1,4 @@
+import { invalidMapLink, validMapLink } from "@/lib/venue";
 import { NextResponse } from "next/server";
 import { query, queryOne } from "@/lib/db";
 import { isAdminAuthenticated } from "@/lib/auth";
@@ -54,6 +55,11 @@ export async function PATCH(
     return NextResponse.json({ error: "Матч не найден" }, { status: 404 });
   }
 
+  const mapUrl = String(body.mapUrl ?? "").trim();
+  if (mapUrl && !validMapLink(mapUrl)) {
+    return NextResponse.json({ error: invalidMapLink }, { status: 400 });
+  }
+
   if (typeof body.predictionsLocked === "boolean") {
     await query(`UPDATE matches SET predictions_locked = $1 WHERE id = $2`, [
       body.predictionsLocked,
@@ -91,10 +97,11 @@ export async function PATCH(
     ]);
   }
   if (typeof body.location === "string") {
-    await query(`UPDATE matches SET location = $1 WHERE id = $2`, [
-      body.location.trim().slice(0, 140),
-      matchId,
+    await query(`UPDATE matches SET location = $1, map_url = $2 WHERE id = $3`, [
+      body.location.trim().slice(0, 140), mapUrl || null, matchId,
     ]);
+  } else if (typeof body.mapUrl === "string") {
+    await query(`UPDATE matches SET map_url = $1 WHERE id = $2`, [mapUrl || null, matchId]);
   }
 
   return NextResponse.json({ ok: true });

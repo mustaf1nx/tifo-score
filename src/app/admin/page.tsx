@@ -1,6 +1,7 @@
 "use client";
 
 import { achievementDefaults, computeAchievements } from "@/lib/achievements";
+import { VenueEditor, VenueFields } from "@/components/VenueFields";
 import { MatchGuests } from "@/components/MatchGuests";
 import { matchTheme } from "@/lib/clubTheme";
 import { RewardImageControl } from "@/components/RewardImageControl";
@@ -83,6 +84,7 @@ interface AdminOverview {
     away_team: string;
     tournament: string;
     location: string;
+    map_url?: string | null;
     kickoff_at: string;
     status: string;
     predictions_locked: number;
@@ -281,6 +283,7 @@ export default function AdminPage() {
     homeTeam: "",
     awayTeam: "",
     tournament: "Премьер-лига",
+    mapUrl: "",
     location: "Бар «Профсоюз», Алматы, ул. Досмухамедова 68б",
     kickoffAt: "2027-01-03T21:30:00+05:00",
   });
@@ -311,7 +314,7 @@ export default function AdminPage() {
     recorded: boolean;
   } | null>(null);
   const [motmDraft, setMotmDraft] = useState<Record<number, string>>({});
-  const [locationDraft, setLocationDraft] = useState<Record<number, string>>({});
+
   const [settingsSaved, setSettingsSaved] = useState(false);
   const [toast, setToast] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [adjustModal, setAdjustModal] = useState<{
@@ -443,25 +446,6 @@ export default function AdminPage() {
     } finally {
       setScanBusy(false);
     }
-  }
-
-  async function handleSaveLocation(matchId: number, location: string) {
-    if (!location.trim()) {
-      notify("err", "Укажите место просмотра");
-      return;
-    }
-    const res = await fetch(`/api/admin/matches/${matchId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ location }),
-    });
-    if (!res.ok) {
-      const json = await res.json().catch(() => ({}));
-      notify("err", json.error || "Не удалось сохранить место просмотра");
-      return;
-    }
-    notify("ok", "Место просмотра сохранено");
-    await loadOverview();
   }
 
   async function handleSaveMotm(matchId: number) {
@@ -743,6 +727,9 @@ export default function AdminPage() {
         awayTeam: "",
       });
       await loadOverview();
+    } else {
+      const error = await res.json().catch(() => ({}));
+      notify("err", error.error || "Не удалось создать матч");
     }
   }
 
@@ -1317,16 +1304,7 @@ export default function AdminPage() {
                     }
                     className="rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-xs text-white"
                   />
-                  <input
-                    type="text"
-                    maxLength={140}
-                    placeholder="Место просмотра: бар и адрес"
-                    value={newMatch.location}
-                    onChange={(e) =>
-                      setNewMatch({ ...newMatch, location: e.target.value })
-                    }
-                    className="rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-xs text-white sm:col-span-2"
-                  />
+                  <VenueFields value={newMatch} onChange={v=>setNewMatch({...newMatch,...v})} />
                 </div>
                 <button
                   type="submit"
@@ -1478,31 +1456,7 @@ export default function AdminPage() {
                     </div>
                   </div>
 
-                  {/* Viewing location */}
-                  <div className="rounded-2xl border border-white/8 bg-[#0b0d12] p-3.5 space-y-2">
-                    <div className="text-xs font-bold text-zinc-300">Место просмотра</div>
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        maxLength={140}
-                        placeholder="Бар и адрес"
-                        value={locationDraft[m.id] ?? m.location}
-                        onChange={(e) =>
-                          setLocationDraft((prev) => ({ ...prev, [m.id]: e.target.value }))
-                        }
-                        className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#13161d] px-3 py-2 text-xs text-white"
-                      />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleSaveLocation(m.id, locationDraft[m.id] ?? m.location)
-                        }
-                        className="shrink-0 rounded-xl bg-white/10 px-3.5 py-2 text-xs font-bold text-white hover:bg-white/15"
-                      >
-                        Сохранить
-                      </button>
-                    </div>
-                  </div>
+                  <VenueEditor key={JSON.stringify([m.id,m.location,m.map_url])} match={m} onSaved={loadOverview} notify={notify} />
 
                   {/* MOTM Poll Editor */}
                   <div className="rounded-2xl border border-amber-400/20 bg-[#0b0d12] p-3.5 space-y-2">

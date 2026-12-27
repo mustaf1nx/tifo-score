@@ -1,5 +1,6 @@
 "use client";
 
+import { venueLink } from "@/lib/venue";
 import { Panel } from "@/components/FanUI";
 import { matchTheme } from "@/lib/clubTheme";
 import { useEffect, useState } from "react";
@@ -15,6 +16,7 @@ export interface MatchItem {
   awayTeam: string;
   tournament: string;
   location: string;
+  mapUrl?: string | null;
   kickoffAt: string;
   status: string;
   homeScore: number | null;
@@ -246,7 +248,7 @@ export function MatchPredictionCard({
             <div className="min-w-0 flex-1 break-words"><b className="text-base">{venue}</b>
               {address.length > 0 && <p className="mt-0.5 text-[13px] text-zinc-300">{address.join(", ")}</p>}
             </div>
-            {match.location && <a className="shrink-0 py-2 font-bold text-orange-400" target="_blank" rel="noopener noreferrer" href={"https://2gis.kz/almaty/search/" + encodeURIComponent(match.location)}>2ГИС ↗</a>}
+            {match.location && <a className="shrink-0 py-2 font-bold text-orange-400" target="_blank" rel="noopener noreferrer" href={venueLink(match.location, match.mapUrl)}>2ГИС ↗</a>}
           </div>
           <div className="match-attendance">
             <span className="match-crowd" aria-live="polite">
