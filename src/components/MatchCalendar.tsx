@@ -129,7 +129,7 @@ function Schedule({ club, matches }: { club: ClubItem; matches: MatchItem[] }) {
             {list.map((g) => (
               <li key={g.id} className="flex items-center gap-3 py-3">
                 <time dateTime={g.date} className="w-[4.5rem] shrink-0 text-center text-xs text-zinc-300">
-                  {day.format(new Date(g.date))}
+                  {day.format(new Date(g.timed ? g.date : g.date.slice(0, 10) + "T12:00:00Z"))}
                   <strong className="mt-1 block text-base font-black tabular-nums text-orange-400">
                     {g.timed ? time.format(new Date(g.date)) : "—"}
                   </strong>
@@ -149,7 +149,7 @@ function Schedule({ club, matches }: { club: ClubItem; matches: MatchItem[] }) {
           </ol>
           {external && !!games?.length && (
             <p className="mt-2 text-xs text-zinc-400">
-              {leagueOnly ? "OpenFootball · Только чемпионат" : "ESPN"}
+              {leagueOnly ? "OpenFootball · Только чемпионат" : "Fixtur.es"}
               {cached ? " · Сохранено " + day.format(new Date(cached)) : ""} · Просмотры в баре объявляем
               отдельно
             </p>
