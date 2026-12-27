@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import { isAdminAuthenticated } from "@/lib/auth";
+import { isAdminAuthenticated, maskName } from "@/lib/auth";
 import { queryAll, queryOne, runInTransaction } from "@/lib/db";
 
 type Context = { params: Promise<{ id: string }> };
@@ -56,21 +56,31 @@ export async function POST(request: Request, { params }: Context) {
     if ((last?.id ?? 0) !== body.lastId) return fail("Розыгрыш уже состоялся. Проверьте историю.", 409);
     // Active check-ins have a unique index on (user_id, match_id).
     const people = (
-      await client.query("SELECT c.user_id " + eligible + " ORDER BY c.user_id FOR SHARE OF c,u", [id])
+      await client.query(
+        "SELECT c.user_id,u.full_name " + eligible + " ORDER BY c.user_id FOR SHARE OF c,u",
+        [id],
+      )
     ).rows;
     if (!people.length || body.count !== people.length)
       return fail("Число участников изменилось. Проверьте список и подтвердите заново.", 409);
-    const winner = people[randomInt(people.length)].user_id;
+    const winnerIndex = randomInt(people.length);
+    const winner = people[winnerIndex].user_id;
+    const onScreen = body.onScreen === true;
     const label = match.name + " · " + match.home_team + " — " + match.away_team;
     const draw = (
       await client.query(
-        `INSERT INTO match_draws(match_id,event_label,user_id,prize,instructions,entrants)
-    VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
-        [id, label, winner, prize, instructions, people.length],
+        `INSERT INTO match_draws(match_id,event_label,user_id,prize,instructions,entrants,reveal_at)
+    VALUES ($1,$2,$3,$4,$5,$6,CASE WHEN $7 THEN clock_timestamp()+interval '10 seconds' END) RETURNING id`,
+        [id, label, winner, prize, instructions, people.length, onScreen],
       )
     ).rows[0];
-    return Response.json((await client.query(result + " WHERE d.id=$1", [draw.id])).rows[0], {
-      status: 201,
-    });
+    const row = (await client.query(result + " WHERE d.id=$1", [draw.id])).rows[0];
+    if (!onScreen) return Response.json(row, { status: 201 });
+    // The reel uses the exact locked check-ins from this draw.
+    const names = people.map((p) => maskName(p.full_name));
+    const labels = names.map((name, i) =>
+      names.indexOf(name) === names.lastIndexOf(name) ? name : name + " · №" + (i + 1),
+    );
+    return Response.json({ ...row, reel: { names: labels, winnerIndex } }, { status: 201 });
   });
 }

@@ -5,7 +5,7 @@ export async function GET() {
   const user = await getCurrentMember();
   if (!user) return new Response(null, { status: 401 });
   const notices = await queryAll(
-    `SELECT id,event_label,prize,instructions,created_at,read_at FROM match_draws WHERE user_id=$1 ORDER BY id DESC`,
+    `SELECT id,event_label,prize,instructions,created_at,read_at FROM match_draws WHERE user_id=$1 AND (reveal_at IS NULL OR reveal_at<=NOW()) ORDER BY id DESC`,
     [user.id],
   );
   return Response.json(notices, { headers: { "Cache-Control": "private, no-store" } });

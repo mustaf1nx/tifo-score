@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Gift, RefreshCw, Trophy } from "lucide-react";
+import { useDrawScreen } from "./useDrawScreen";
+import type { Presentation } from "@/lib/drawScreen";
+import { Gift, RefreshCw, Trophy, MonitorPlay } from "lucide-react";
 
 type Draw = {
   id: number;
@@ -27,6 +29,8 @@ export function MatchDraw({
 }: {
   match: { id: number; home_team: string; away_team: string; checkin_count: number };
 }) {
+  const screen = useDrawScreen();
+  const [lastShow, setLastShow] = useState<Presentation | null>(null);
   const [open, setOpen] = useState(false);
   const [history, setHistory] = useState<History | null>(null);
   const [prize, setPrize] = useState("");
@@ -52,8 +56,9 @@ export function MatchDraw({
   useEffect(() => {
     if (open) void refresh();
   }, [open, refresh, match.checkin_count]);
+  const intro = { match: match.home_team + " — " + match.away_team, prize: prize.trim() };
   async function draw() {
-    if (busy || !history?.count || !prize.trim()) return;
+    if (screen.playing || busy || !history?.count || !prize.trim()) return;
     const previous = history.draws[0];
     if (
       !window.confirm(
@@ -64,7 +69,9 @@ export function MatchDraw({
           history.draws.some((d) => d.prize.toLowerCase() === prize.trim().toLowerCase())
             ? "Такой приз уже разыгрывали. Будет выбран ещё один победитель."
             : "",
-          "Выбрать победителя и сразу отправить ему уведомление на сайте?",
+          screen.connected
+            ? "Запустить розыгрыш на большом экране? Победитель получит уведомление на сайте."
+            : "Выбрать победителя и сразу отправить ему уведомление на сайте?",
         ]
           .filter(Boolean)
           .join("\n\n"),
@@ -78,7 +85,13 @@ export function MatchDraw({
       const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prize, instructions, lastId: previous?.id ?? 0, count: history.count }),
+        body: JSON.stringify({
+          prize,
+          instructions,
+          lastId: previous?.id ?? 0,
+          count: history.count,
+          onScreen: screen.connected,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -86,6 +99,11 @@ export function MatchDraw({
         setError(data.error || "Проверьте историю розыгрышей");
         return;
       }
+      if (data.reel) {
+        const show = { ...intro, reel: data.reel };
+        setLastShow(show);
+        screen.send(show);
+      } else setLastShow(null);
       setWon(data.id);
       setHistory({ ...history, draws: [data, ...history.draws] });
       setPrize("");
@@ -144,6 +162,52 @@ export function MatchDraw({
               onChange={(e) => setInstructions(e.target.value)}
             />
           </label>
+          <div className="rounded-xl border border-white/10 bg-black/30 p-3 space-y-2">
+            <div className="flex items-center gap-2 font-bold">
+              <MonitorPlay size={18} className="text-orange-400" />
+              Большой экран
+            </div>
+            <p className="text-xs text-zinc-300">
+              Перенесите окно на телевизор и разверните его. Запускайте розыгрыш из админки.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={busy || screen.playing}
+                onClick={() => screen.launch(intro)}
+                className="rounded-lg bg-white px-3 py-2 text-xs font-bold text-black disabled:opacity-50"
+              >
+                {screen.connected ? "Показать заставку" : "Открыть экран"}
+              </button>
+              <button
+                type="button"
+                disabled={busy || screen.playing}
+                onClick={screen.practice}
+                className="rounded-lg bg-white/10 px-3 py-2 text-xs font-bold disabled:opacity-50"
+              >
+                Репетиция
+              </button>
+              {lastShow && (
+                <button
+                  type="button"
+                  disabled={busy || screen.playing}
+                  onClick={() => screen.launch(lastShow)}
+                  className="rounded-lg bg-white/10 px-3 py-2 text-xs font-bold disabled:opacity-50"
+                >
+                  Повторить показ
+                </button>
+              )}
+            </div>
+            <p className="text-xs text-zinc-400">
+              Репетиция с вымышленными именами. Повтор показа не меняет победителя.
+            </p>
+            {screen.blocked && <p role="alert">Разрешите всплывающие окна для этого сайта.</p>}
+            {screen.connected && (
+              <p role="status" className="text-xs text-emerald-300">
+                {screen.playing ? "Идёт показ…" : "Экран подключён"}
+              </p>
+            )}
+          </div>
           {error && (
             <p role="alert" className="text-red-300">
               {error}
@@ -151,12 +215,12 @@ export function MatchDraw({
           )}
           <button
             type="button"
-            disabled={busy || !history?.count || !prize.trim()}
+            disabled={busy || screen.playing || !history?.count || !prize.trim()}
             onClick={draw}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#ff601f] p-3 font-bold text-black disabled:opacity-50"
           >
             <Gift size={18} />
-            {busy ? "Подождите…" : "Выбрать победителя"}
+            {busy ? "Подождите…" : screen.connected ? "Начать розыгрыш на экране" : "Выбрать победителя"}
           </button>
           {history?.count === 0 && (
             <p className="text-xs text-amber-200">Дождитесь первой отметки на входе.</p>
@@ -180,7 +244,9 @@ export function MatchDraw({
                     {d.read_at
                       ? "Прочитано"
                       : d.id === won
-                        ? "Уведомление отправлено"
+                        ? lastShow && screen.playing
+                          ? "Идёт показ"
+                          : "Уведомление отправлено"
                         : "В уведомлениях победителя"}
                   </p>
                 )}
