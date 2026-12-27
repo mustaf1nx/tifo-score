@@ -57,6 +57,11 @@ export function FanInbox() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id }),
       });
+      if (res.status === 404) {
+        setError("");
+        await refresh();
+        return;
+      }
       if (!res.ok) throw Error();
       version.current++;
       setItems(

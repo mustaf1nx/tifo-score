@@ -2,7 +2,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { rehearsal, type Presentation } from "@/lib/drawScreen";
 
-export function useDrawScreen() {
+export function useDrawScreen(onStart: (data: Presentation) => void) {
+  const start = useRef(onStart);
+  useEffect(() => { start.current = onStart; });
   const target = useRef<Window | null>(null);
   const current = useRef<Presentation | null>(null);
   const [connected, setConnected] = useState(false);
@@ -20,6 +22,9 @@ export function useDrawScreen() {
       if (e.data === "tifo-ready" && current.current) {
         setConnected(true);
         send(current.current);
+      }
+      if (e.data?.type === "tifo-start" && current.current && !current.current.reel) {
+        start.current(e.data.data);
       }
       if (e.data === "tifo-finished") setPlaying(false);
     }
@@ -47,5 +52,8 @@ export function useDrawScreen() {
     target.current = window.open("/draw-screen", "_blank", "popup,width=1280,height=800");
     if (!target.current) setBlocked(true);
   }
-  return { connected, playing, blocked, send, launch, practice: () => launch(rehearsal) };
+  const updateIntro = useCallback((data: Presentation) => {
+    if (current.current && !current.current.reel) send(data);
+  }, [send]);
+  return { connected, playing, blocked, send, launch, updateIntro, practice: () => launch(rehearsal) };
 }

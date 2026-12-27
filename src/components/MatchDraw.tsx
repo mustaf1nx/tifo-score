@@ -14,6 +14,7 @@ type Draw = {
   entrants: number;
   created_at: string;
   read_at: string | null;
+  cancelled_at: string | null;
 };
 type History = { draws: Draw[]; count: number };
 const time = new Intl.DateTimeFormat("ru-RU", {
@@ -31,7 +32,11 @@ export function MatchDraw({
   expanded?: boolean;
   match: { id: number; home_team: string; away_team: string; checkin_count: number; prediction_count: number };
 }) {
-  const screen = useDrawScreen();
+  const screen = useDrawScreen((shown) => {
+    if (screen.connected && shown?.match === intro.match && shown.prize === intro.prize &&
+        shown.count === intro.count && shown.lastId === intro.lastId) void draw(true);
+    else screen.updateIntro(intro);
+  });
   const [lastShow, setLastShow] = useState<Presentation | null>(null);
   const [open, setOpen] = useState(expanded);
   const [history, setHistory] = useState<History | null>(null);
@@ -58,17 +63,63 @@ export function MatchDraw({
   useEffect(() => {
     if (open) void refresh();
   }, [open, refresh, match.checkin_count, match.prediction_count]);
-  const intro = { match: match.home_team + " — " + match.away_team, prize: prize.trim() };
-  async function draw() {
+  const intro: Presentation = {
+    match: match.home_team + " — " + match.away_team,
+    prize: prize.trim(),
+    count: history?.count,
+    lastId: history?.draws[0]?.id ?? 0,
+    busy,
+    error,
+    repeat: history?.draws.some(d => !d.cancelled_at && d.prize.toLowerCase() === prize.trim().toLowerCase()),
+  };
+  const updateIntro = screen.updateIntro;
+  useEffect(() => {
+    updateIntro(intro);
+  }, [updateIntro, intro.match, intro.prize, intro.count, intro.lastId, intro.busy, intro.error, intro.repeat]);
+  async function cancelDraw(d: Draw) {
+    if (busy || screen.playing || d.cancelled_at) return;
+    if (!window.confirm([
+      "Отменить результат розыгрыша «" + d.prize + "»?",
+      [d.name ?? "Аккаунт удалён", d.card].filter(Boolean).join(" · "),
+      "Уведомление о выигрыше исчезнет у победителя. Результат останется в истории. Новый розыгрыш запускается отдельно.",
+    ].join("\n\n"))) return;
+    setBusy(true);
+    setError("");
+    try {
+      const res = await fetch(url, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "cancel", drawId: d.id }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        await refresh();
+        setError(data.error || "Проверьте историю розыгрышей.");
+        return;
+      }
+      if (d.id === won) {
+        if (lastShow) screen.send({ ...intro, prize: d.prize });
+        setWon(null);
+        setLastShow(null);
+      }
+      setHistory(old => old && ({ ...old, draws: old.draws.map(item =>
+        item.id === d.id ? { ...item, cancelled_at: data.cancelled_at } : item) }));
+    } catch {
+      setError("Нет подтверждения отмены. Обновите историю розыгрышей.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function draw(confirmedOnScreen = false) {
     if (screen.playing || busy || !history?.count || !prize.trim()) return;
     const previous = history.draws[0];
     if (
-      !window.confirm(
+      !confirmedOnScreen && !window.confirm(
         [
           match.home_team + " — " + match.away_team,
           "Приз: " + prize.trim(),
           "Участников: " + history.count,
-          history.draws.some((d) => d.prize.toLowerCase() === prize.trim().toLowerCase())
+          history.draws.some((d) => !d.cancelled_at && d.prize.toLowerCase() === prize.trim().toLowerCase())
             ? "Такой приз уже разыгрывали. Будет выбран ещё один победитель."
             : "",
           screen.connected
@@ -170,7 +221,7 @@ export function MatchDraw({
               Большой экран
             </div>
             <p className="text-xs text-zinc-300">
-              Перенесите окно на телевизор и разверните его. Запускайте розыгрыш из админки.
+              Перенесите окно на телевизор и разверните его. Запустить розыгрыш можно здесь или на самом экране.
             </p>
             <div className="flex flex-wrap gap-2">
               <button
@@ -189,7 +240,7 @@ export function MatchDraw({
               >
                 Репетиция
               </button>
-              {lastShow && (
+              {lastShow && history?.draws.some(d => d.id === won && !d.cancelled_at) && (
                 <button
                   type="button"
                   disabled={busy || screen.playing}
@@ -218,7 +269,7 @@ export function MatchDraw({
           <button
             type="button"
             disabled={busy || screen.playing || !history?.count || !prize.trim()}
-            onClick={draw}
+            onClick={() => draw()}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#ff601f] p-3 font-bold text-black disabled:opacity-50"
           >
             <Gift size={18} />
@@ -241,7 +292,7 @@ export function MatchDraw({
                 <p className="text-xs text-zinc-300">
                   {time.format(new Date(d.created_at))} · Участников: {d.entrants}
                 </p>
-                {d.name && (
+                {!d.cancelled_at && d.name && (
                   <p className="mt-1 text-xs text-emerald-300">
                     {d.read_at
                       ? "Прочитано"
@@ -251,6 +302,20 @@ export function MatchDraw({
                           : "Уведомление отправлено"
                         : "В уведомлениях победителя"}
                   </p>
+                )}
+                {d.cancelled_at ? (
+                  <p className="mt-2 text-xs font-bold text-rose-300">
+                    Отменено · {time.format(new Date(d.cancelled_at))} · Уведомление убрано
+                  </p>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busy || screen.playing}
+                    onClick={() => cancelDraw(d)}
+                    className="mt-3 rounded-xl border border-rose-400/25 bg-rose-400/10 px-4 py-3 text-xs font-bold text-rose-200 disabled:opacity-50"
+                  >
+                    Отменить результат
+                  </button>
                 )}
               </div>
             ))}
