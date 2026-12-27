@@ -112,6 +112,21 @@
   background: url(/prize-cup.svg) center/contain no-repeat;
   filter: drop-shadow(0 0 5vmin #ff9a1c99);
 }
+.standby:has(.start-draw) .show-cup { height: 22vmin; }
+.standby:has(.start-draw) h1 { font-size: 9vmin; }
+.show-stage .start-draw {
+  margin-top: 2.5vmin;
+  background: #ff601f;
+  color: #100d0b;
+  font-size: clamp(16px, 2.6vmin, 40px);
+  font-weight: 900;
+  padding: .75em 1.6em;
+  border: 0;
+  box-shadow: 0 0 4vmin #ff601f38;
+}
+.show-stage .start-draw:hover { background: #ff823d; }
+.show-stage .start-draw:disabled { cursor: default; opacity: .65; }
+.start-hint { font-size: max(13px, 1.8vmin); margin-top: 1vmin; }
 .champion b,
 .show-stage footer span {
   font-size: 2.6vmin;

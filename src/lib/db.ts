@@ -152,6 +152,8 @@ async function initSchemaAndSeed(pool: Pool): Promise<void> {
         read_at TIMESTAMPTZ
       );
       ALTER TABLE match_draws ADD COLUMN IF NOT EXISTS reveal_at TIMESTAMPTZ;
+      ALTER TABLE match_draws ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMPTZ;
+      ALTER TABLE match_draws ADD COLUMN IF NOT EXISTS cancelled_by INTEGER;
       CREATE INDEX IF NOT EXISTS idx_draw_match ON match_draws(match_id, id DESC);
       CREATE INDEX IF NOT EXISTS idx_draw_winner ON match_draws(user_id, id DESC);
 

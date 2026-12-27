@@ -1,12 +1,12 @@
 import { randomInt } from "node:crypto";
-import { isAdminAuthenticated, maskName } from "@/lib/auth";
+import { getCurrentAdmin, isAdminAuthenticated, maskName } from "@/lib/auth";
 import { queryAll, queryOne, runInTransaction } from "@/lib/db";
 
 type Context = { params: Promise<{ id: string }> };
 const eligible = `FROM checkins c JOIN users u ON u.id=c.user_id
   JOIN predictions p ON p.match_id=c.match_id AND p.user_id=c.user_id
   WHERE c.match_id=$1 AND c.cancelled_at IS NULL AND NOT u.is_test`;
-const result = `SELECT d.id,d.prize,d.instructions,d.entrants,d.created_at,d.read_at,
+const result = `SELECT d.id,d.prize,d.instructions,d.entrants,d.created_at,d.read_at,d.cancelled_at,
   u.full_name AS name,u.card_code AS card FROM match_draws d LEFT JOIN users u ON u.id=d.user_id`;
 const fail = (error: string, status: number) => Response.json({ error }, { status });
 const validId = (id: number) => Number.isInteger(id) && id > 0 && id <= 2147483647;
@@ -23,6 +23,26 @@ export async function GET(_request: Request, { params }: Context) {
     { count: count?.n ?? 0, draws },
     { headers: { "Cache-Control": "private, no-store" } },
   );
+}
+
+export async function PATCH(request: Request, { params }: Context) {
+  const admin = await getCurrentAdmin();
+  if (admin?.role !== "owner") return fail("Нет доступа", 403);
+  const id = Number((await params).id);
+  const body = await request.json().catch(() => null);
+  if (!validId(id) || !validId(body?.drawId) || body.action !== "cancel")
+    return fail("Проверьте матч и розыгрыш", 400);
+
+  return runInTransaction(async (client) => {
+    await client.query("SELECT id FROM matches WHERE id=$1 FOR UPDATE", [id]);
+    const saved = await client.query(
+      `UPDATE match_draws SET cancelled_at=clock_timestamp(), cancelled_by=$3
+       WHERE match_id=$1 AND id=$2 AND cancelled_at IS NULL RETURNING id, cancelled_at`,
+      [id, body.drawId, admin.id],
+    );
+    if (!saved.rowCount) return fail("Результат уже отменён или не найден.", 409);
+    return Response.json(saved.rows[0]);
+  });
 }
 
 export async function POST(request: Request, { params }: Context) {

@@ -94,7 +94,23 @@ export default function DrawScreen() {
   const [win, setWin] = useState(false);
   const [full, setFull] = useState(false);
   const [direct, setDirect] = useState(false);
+  const [pending, setPending] = useState(false);
+  function requestDraw() {
+    if (!window.opener || window.opener.closed) {
+      setDirect(true);
+      return;
+    }
+    if (pending || show.busy || !show.prize || !show.count || show.reel) return;
+    if (!window.confirm([
+      show.match, "Приз: " + show.prize, "Участников: " + show.count,
+      show.repeat ? "Такой приз уже разыгрывали. Будет выбран ещё один победитель." : "",
+      "Начать розыгрыш? Победитель получит уведомление.",
+    ].filter(Boolean).join("\n\n"))) return;
+    setPending(true);
+    window.opener.postMessage({type: "tifo-start", data: show}, location.origin);
+  }
   function start(data: Presentation) {
+    setPending(false);
     setShow(data);
     setTurn((t) => t + 1);
     setWin(false);
@@ -159,6 +175,19 @@ export default function DrawScreen() {
           <div className="standby">
             <div className="show-cup" />
             <h1>Розыгрыш призов</h1>
+            {!direct && match && (
+              <>
+                <button className="start-draw" type="button" onClick={requestDraw}
+                  disabled={pending || show.busy || !prize || !show.count}>
+                  <Play size="1em" fill="currentColor" />
+                  {pending || show.busy ? "Подождите…" : "Начать розыгрыш"}
+                </button>
+                <div className="start-hint" role="status">
+                  {show.error ? "Проверьте розыгрыш в админке" : !prize ? "Укажите приз в админке" :
+                    show.count === 0 ? "Пока нет участников" : ""}
+                </div>
+              </>
+            )}
           </div>
         )}
       </section>
