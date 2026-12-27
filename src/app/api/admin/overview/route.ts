@@ -205,7 +205,7 @@ export async function GET() {
       accent_color: string;
       member_count: number;
     }>(
-      `SELECT c.id, c.slug, c.name, c.subtitle, c.description, c.badge_text, c.accent_color,
+      `SELECT c.id, c.slug, c.name, c.subtitle, c.description, c.calendar_team, c.badge_text, c.accent_color,
          (SELECT COUNT(*)::int FROM club_memberships cm WHERE cm.club_id = c.id) AS member_count
        FROM clubs c ORDER BY c.sort_order ASC, c.id ASC`
     ),

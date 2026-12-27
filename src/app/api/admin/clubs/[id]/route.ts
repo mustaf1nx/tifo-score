@@ -1,3 +1,4 @@
+import { validTeam } from "@/lib/calendar";
 import { NextResponse } from "next/server";
 import { query, queryOne } from "@/lib/db";
 import { isAdminAuthenticated } from "@/lib/auth";
@@ -19,6 +20,12 @@ export async function PATCH(
   ]);
   if (!existing) {
     return NextResponse.json({ error: "Сообщество не найдено" }, { status: 404 });
+  }
+
+  if (body?.calendarTeam !== undefined) {
+    if (!validTeam(body.calendarTeam)) return NextResponse.json({error:"Выберите команду"},{status:400});
+    await query("UPDATE clubs SET calendar_team=$1 WHERE id=$2",[body.calendarTeam,clubId]);
+    return NextResponse.json({ok:true});
   }
 
   const name = String(body.name ?? "").trim().slice(0, 100);

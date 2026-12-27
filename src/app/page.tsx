@@ -13,6 +13,7 @@ import {
 import { useMe } from "@/lib/useMe";
 import { AppShell } from "@/components/AppShell";
 import { AuthGate } from "@/components/AuthGate";
+import { MatchCalendar } from "@/components/MatchCalendar";
 import { MatchPredictionCard } from "@/components/MatchPredictionCard";
 
 function HomeContent() {
@@ -79,7 +80,7 @@ function HomeContent() {
     <AppShell member={data}>
       <div className="space-y-5">
         {/* Matches & Predictions */}
-        {data.matches.length > 0 && (() => {
+        {(data.matches.length > 0 || data.clubs.length > 0) && (() => {
           const upcoming = data.matches.filter((m) => m.status !== "finished").sort((a,b) => Number(b.status === "live") - Number(a.status === "live"));
           const finished = data.matches.filter((m) => m.status === "finished").reverse();
           const today = (date: Date) => date.toLocaleDateString("en-CA", { timeZone: "Asia/Almaty" });
@@ -95,6 +96,9 @@ function HomeContent() {
                 <h2 className="ts-title">
                   Матчи
                 </h2>
+                <MatchCalendar clubs={data.clubs} matches={data.matches} featured={shown[0]?.clubId}/>
+              </div>
+              <div className="empty:hidden">
                 {finished.length > 0 && upcoming.length > 0 ? (
                   <div className="inline-flex rounded-xl bg-[#19191c] p-0.5 border border-white/10 text-[11px] font-bold">
                     <button
