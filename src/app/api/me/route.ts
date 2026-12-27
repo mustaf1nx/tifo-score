@@ -1,3 +1,4 @@
+import { calendarTeam } from "@/lib/calendar";
 import { clubVisuals } from "@/lib/rewardImages";
 import { NextResponse } from "next/server";
 import { query, queryAll, queryOne } from "@/lib/db";
@@ -43,6 +44,7 @@ export async function GET() {
     subtitle: string;
     description: string;
     accent_color: string;
+    calendar_team: number | null;
     badge_text: string;
     member_count: number;
     joined: boolean;
@@ -54,7 +56,7 @@ export async function GET() {
        c.subtitle,
        c.description,
        c.accent_color,
-       c.badge_text,
+       c.calendar_team, c.badge_text,
        (SELECT COUNT(*)::int FROM club_memberships cm2 WHERE cm2.club_id = c.id) AS member_count,
        EXISTS(
          SELECT 1 FROM club_memberships cm
@@ -349,6 +351,7 @@ export async function GET() {
       subtitle: c.subtitle,
       description: c.description,
       accentColor: c.accent_color,
+      calendarTeam: calendarTeam(c),
       badgeText: c.badge_text,
       memberCount: Number(c.member_count) || 0,
       joined: Boolean(c.joined),

@@ -1,5 +1,6 @@
 "use client";
 
+import { calendarTeam, teams } from "@/lib/calendar";
 import { RewardImageControl } from "@/components/RewardImageControl";
 import { useRewardImages, notifyImages } from "@/lib/useRewardImages";
 import { useState } from "react";
@@ -16,6 +17,7 @@ export interface AdminGift {
 }
 
 export interface AdminClub {
+  calendar_team?: number | null;
   id: number;
   slug: string;
   name: string;
@@ -1318,6 +1320,18 @@ export function AdminClubsCard({
     }
   }
 
+  const [savingTeam, setSavingTeam] = useState(false);
+  async function saveTeam(id:number, team:number) {
+    setSavingTeam(true);
+    try {
+      const r=await fetch("/api/admin/clubs/"+id,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({calendarTeam:team})});
+      if(!r.ok) throw Error();
+      await onReload();
+      onNotify("ok","Календарь обновлён");
+    } catch { onNotify("err","Не удалось обновить календарь"); }
+    finally { setSavingTeam(false); }
+  }
+
   async function handleDeleteClub(id: number, name: string) {
     if (!window.confirm(`Удалить сообщество «${name}» вместе с его матчами?`)) return;
     await fetch(`/api/admin/clubs/${id}`, { method: "DELETE" });
@@ -1363,6 +1377,15 @@ export function AdminClubsCard({
               <Trash2 className="h-3.5 w-3.5" />
             </button>
           </div>
+          <label className="my-3 flex flex-wrap items-center gap-3 text-sm font-bold">
+            Календарь команды
+            <select className="max-w-full rounded-xl bg-black/60 p-3 text-white" value={calendarTeam(c)}
+              disabled={savingTeam} onChange={e=>saveTeam(c.id,Number(e.target.value))}>
+              <option value={0}>Только матчи сообщества</option>
+              {Object.entries(teams).sort((a,b)=>a[1].localeCompare(b[1],"ru")).map(([id,name])=>
+                <option key={id} value={id}>{name}</option>)}
+            </select>
+          </label>
           <div className="club-assets">
             <div><strong>Аватар сообщества</strong>
             <RewardImageControl kind="club" name={c.name} id={c.id} url={visuals["club-"+c.id]} onSaved={onReload}/></div>

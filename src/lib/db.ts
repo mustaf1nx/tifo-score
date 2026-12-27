@@ -57,6 +57,8 @@ async function initSchemaAndSeed(pool: Pool): Promise<void> {
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
 
+      ALTER TABLE clubs ADD COLUMN IF NOT EXISTS calendar_team INTEGER;
+
       CREATE TABLE IF NOT EXISTS users (
         id SERIAL PRIMARY KEY,
         full_name TEXT NOT NULL,

@@ -6,6 +6,7 @@ import type { MatchItem } from "@/components/MatchPredictionCard";
 export interface ClubItem {
   id: number;
   slug: string;
+  calendarTeam: number;
   name: string;
   subtitle: string;
   description: string;

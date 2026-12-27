@@ -5,7 +5,7 @@ import { venueLink } from "@/lib/venue";
 import { Panel } from "@/components/FanUI";
 import { matchTheme } from "@/lib/clubTheme";
 import { useEffect, useState } from "react";
-import { Users, ArrowRight, Lock, MapPin, Minus, Plus, Sparkles } from "lucide-react";
+import { Users, ArrowRight, MapPin, Minus, Plus, Sparkles } from "lucide-react";
 
 export interface MatchItem {
   id: number;
@@ -224,7 +224,10 @@ export function MatchPredictionCard({
             <p className="text-[13px] text-zinc-200 text-balance">{match.tournament.replace(/\s+([#№]\s*\d+)$/u, "\u00a0$1")}</p>
           </div>
         </div>
-        <div className="mt-3 text-[13px] font-bold text-orange-300">{heading}</div>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[13px] font-bold text-orange-300">{heading}</span>
+          <LineupPanel key={match.id + match.status} match={match} now={nowMs} />
+        </div>
         {live || finished ? (
           <>
             <div className="my-6 grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-center text-sm font-bold">
@@ -243,7 +246,6 @@ export function MatchPredictionCard({
         )}
       </div>
       <div className="space-y-3 p-4">
-        <LineupPanel key={match.id} match={match} now={nowMs} />
         {!finished && <>
           <div className="flex items-center gap-2 text-sm">
             <MapPin size={20} className="shrink-0 text-orange-500"/>
@@ -264,9 +266,9 @@ export function MatchPredictionCard({
               <span className="ml-3 inline-flex items-center gap-1 align-middle text-sm" aria-label={"За посещение +" + pointsAttendance}><span className="coin" aria-hidden/>+{pointsAttendance}</span>
             </button>}
           </div>
-          {!match.checkedInAt && pointsAttendance > 0 && (
+          {!match.checkedInAt && (match.userRsvp || live) && pointsAttendance > 0 && (
             <p className="text-center text-xs leading-5 text-zinc-300">
-              Покажи QR на входе — получишь монеты после сканирования
+              Покажи QR на входе, чтобы получить монеты
             </p>
           )}
           {confirmCancel && match.userRsvp && !live && !match.checkedInAt && (
@@ -290,14 +292,6 @@ export function MatchPredictionCard({
         </>}
 
         {/* MOTM Voting */}
-        {match.motmPoll && !match.motmPoll.votingStarted && (
-          <div className="flex items-center gap-2 rounded-2xl border border-amber-400/20 bg-[#0d1016] px-3.5 py-2.5 text-xs text-zinc-300">
-            <Lock className="h-4 w-4 shrink-0 text-amber-300" />
-            <span>
-              Голосование за игрока матча откроется после финального свистка
-            </span>
-          </div>
-        )}
         {match.motmPoll?.votingStarted && (
           <div className="rounded-2xl border border-amber-400/20 bg-[#0d1016] p-3.5 space-y-2.5">
             <div className="flex items-center justify-between text-xs">
@@ -472,24 +466,11 @@ export function MatchPredictionCard({
             </button>
           </div>
           </details>
-        ) : (
-          <div className="rounded-2xl border border-white/10 bg-[#0d1016] p-3.5 space-y-2 text-xs">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-zinc-400">
-                <Lock className="h-4 w-4 text-zinc-500" />
-                <span>
-                  {match.status === "finished"
-                    ? "Матч завершён"
-                    : "Прогнозы закрыты"}
-                </span>
-              </div>
-              {match.prediction ? (
-                <span className="rounded-lg bg-white/10 px-2.5 py-1 font-bold text-white">
-                  Ваш: {match.prediction.homeScore}:{match.prediction.awayScore}
-                </span>
-              ) : (
-                <span className="text-zinc-500">Без прогноза</span>
-              )}
+        ) : match.prediction ? (
+          <div className="space-y-2 border-t border-white/10 pt-3 text-sm">
+            <div className="flex items-center justify-between">
+              <span className="text-zinc-300">Ваш прогноз</span>
+              <b>{match.prediction.homeScore} : {match.prediction.awayScore}</b>
             </div>
             {match.status === "finished" && match.prediction && (
               <div
@@ -509,7 +490,7 @@ export function MatchPredictionCard({
               </div>
             )}
           </div>
-        )}
+        ) : null}
       </div>
     </div>
   );

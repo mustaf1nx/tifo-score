@@ -59,10 +59,10 @@ export function LineupPanel({ match, now }: { match: MatchItem; now: number }) {
       <button
         type="button"
         onClick={show}
-        className="flex w-full items-center gap-3 rounded-2xl bg-white/10 px-4 py-3 text-sm font-bold"
+        className="inline-flex items-center gap-1.5 rounded-full bg-black/60 ring-1 ring-white/25 px-3 py-2.5 text-xs font-bold"
       >
         <Shirt className="text-orange-400" size={19} />
-        Составы и оценки
+        {match.status === "finished" ? "Составы и оценки" : "Составы"}
         <ChevronRight className="ml-auto" size={18} />
       </button>
       {open && (
@@ -138,12 +138,8 @@ export function LineupPanel({ match, now }: { match: MatchItem; now: number }) {
                 <List players={team.starters} />
               )}
               <p className="py-3 text-center text-xs text-zinc-300">
-                API-Football ·{" "}
-                {team.starters.some((p) => p.rating)
-                  ? data?.final
-                    ? "Итоговые оценки"
-                    : "Предварительные оценки"
-                  : "Оценок пока нет"}
+                API-Football
+                {match.status === "finished" && (team.starters.some(p=>p.rating) ? " · Итоговые оценки" : " · Ждём итоговых оценок")}
               </p>
               {!!team.bench.length && (
                 <details>
