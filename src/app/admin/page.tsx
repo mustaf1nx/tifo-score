@@ -2,6 +2,8 @@
 
 import { achievementDefaults, computeAchievements } from "@/lib/achievements";
 import { VenueEditor, VenueFields } from "@/components/VenueFields";
+import { AdminGamePicker } from "@/components/AdminGamePicker";
+import { calendarTeam } from "@/lib/calendar";
 import { MatchDraw } from "@/components/MatchDraw";
 import { MatchGuests } from "@/components/MatchGuests";
 import { matchTheme } from "@/lib/clubTheme";
@@ -254,6 +256,8 @@ function formatTs(raw: string): string {
   }).format(d);
 }
 
+const matchField = "mt-1 block w-full min-w-0 rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-base text-white [color-scheme:dark] sm:text-sm";
+
 export default function AdminPage() {
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<AdminOverview | null>(null);
@@ -280,19 +284,25 @@ export default function AdminPage() {
 
   // New match form
   const [showNewMatch, setShowNewMatch] = useState(false);
-  const [newMatch, setNewMatch] = useState({
+  const [creating, setCreating] = useState(false);
+  const blankMatch = {
     clubId: 1,
     homeTeam: "",
     awayTeam: "",
     tournament: "Премьер-лига",
-    kickoffAt: "",
-  });
+    date: "",
+    time: "",
+    needsTime: false,
+  };
+  const [newMatch, setNewMatch] = useState(blankMatch);
+  const kickoffAt = newMatch.date && newMatch.time ? newMatch.date + "T" + newMatch.time + ":00+05:00" : "";
   const [venueOverride, setVenueOverride] = useState<{location: string; mapUrl: string} | null>(null);
-  const newClubId = data?.clubs.find(c => c.id === newMatch.clubId)?.id ?? data?.clubs[0]?.id;
+  const newClub = data?.clubs.find(c => c.id === newMatch.clubId) ?? data?.clubs[0];
+  const newClubId = newClub?.id;
   // The overview orders matches by kickoff_at DESC, id DESC.
   const previousMatch = showNewMatch && data?.matches.find(m =>
     m.club_id === newClubId && m.location?.trim() &&
-    (!newMatch.kickoffAt || Date.parse(m.kickoff_at) < Date.parse(newMatch.kickoffAt))
+    (!newMatch.date || Date.parse(m.kickoff_at) < Date.parse(kickoffAt || newMatch.date + "T00:00:00+05:00"))
   );
   const newVenue = venueOverride ?? {
     location: previousMatch ? previousMatch.location : "",
@@ -725,24 +735,28 @@ export default function AdminPage() {
 
   async function handleCreateMatch(e: React.FormEvent) {
     e.preventDefault();
-    const res = await fetch("/api/admin/matches", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...newMatch, clubId: newClubId, ...newVenue }),
-    });
-    if (res.ok) {
+    if (creating || !newClubId || !kickoffAt) return;
+    setCreating(true);
+    try {
+      const { homeTeam, awayTeam, tournament } = newMatch;
+      const res = await fetch("/api/admin/matches", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ homeTeam, awayTeam, tournament, kickoffAt, clubId: newClubId, ...newVenue }),
+      });
+      if (!res.ok) {
+        const error = await res.json().catch(() => ({}));
+        notify("err", error.error || "Не удалось создать матч");
+        return;
+      }
       setShowNewMatch(false);
       setVenueOverride(null);
-      setNewMatch({
-        ...newMatch,
-        kickoffAt: "",
-        homeTeam: "",
-        awayTeam: "",
-      });
+      setNewMatch({ ...blankMatch, clubId: newClubId });
       await loadOverview();
-    } else {
-      const error = await res.json().catch(() => ({}));
-      notify("err", error.error || "Не удалось создать матч");
+    } catch {
+      notify("err", "Нет подтверждения. Проверьте список матчей перед повторной отправкой.");
+    } finally {
+      setCreating(false);
     }
   }
 
@@ -1301,55 +1315,54 @@ export default function AdminPage() {
                 className="rounded-3xl border border-white/12 bg-[#13161d] p-4 space-y-3"
               >
                 <div className="text-sm font-bold">Добавить матч</div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <select
-                    aria-label="Сообщество"
-                    value={newClubId ?? ""}
-                    onChange={(e) => {
-                      setVenueOverride(null);
-                      setNewMatch({ ...newMatch, clubId: Number(e.target.value) });
+                <fieldset disabled={creating} className="min-w-0 space-y-3">
+                  <label className="block text-xs font-semibold text-zinc-300">Сообщество
+                    <select
+                      aria-label="Сообщество"
+                      value={newClubId ?? ""}
+                      required
+                      onChange={(e) => {
+                        setVenueOverride(null);
+                        setNewMatch({ ...blankMatch, clubId: Number(e.target.value) });
+                      }}
+                      className={matchField}
+                    >
+                      {data.clubs.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    </select>
+                  </label>
+                  {newClub && <AdminGamePicker key={newClub.id + "-" + calendarTeam(newClub)}
+                    clubId={newClub.id} team={calendarTeam(newClub)} existing={data.matches}
+                    onPick={g => {
+                      const local = new Date(Date.parse(g.date) + 5 * 3600000).toISOString();
+                      setNewMatch({clubId:newClub.id, homeTeam:g.home, awayTeam:g.away, tournament:g.league,
+                        date:(g.timed ? local : g.date).slice(0,10), time:g.timed ? local.slice(11,16) : "",
+                        needsTime: !g.timed});
                     }}
-                    className="rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-xs text-white"
-                  >
-                    {data.clubs.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    type="datetime-local"
-                    required
-                    title="Дата и время начала (время Алматы)"
-                    value={newMatch.kickoffAt.slice(0, 16)}
-                    onChange={(e) =>
-                      setNewMatch({
-                        ...newMatch,
-                        kickoffAt: e.target.value ? `${e.target.value}:00+05:00` : "",
-                      })
-                    }
-                    className="rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-xs text-white [color-scheme:dark]"
-                  />
-                  <input
-                    type="text"
-                    required
-                    placeholder="Хозяева (например, Манчестер Юнайтед)"
-                    value={newMatch.homeTeam}
-                    onChange={(e) =>
-                      setNewMatch({ ...newMatch, homeTeam: e.target.value })
-                    }
-                    className="rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-xs text-white"
-                  />
-                  <input
-                    type="text"
-                    required
-                    placeholder="Гости"
-                    value={newMatch.awayTeam}
-                    onChange={(e) =>
-                      setNewMatch({ ...newMatch, awayTeam: e.target.value })
-                    }
-                    className="rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-xs text-white"
-                  />
+                  />}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <label className="min-w-0 text-xs font-semibold text-zinc-300">Хозяева
+                    <input required placeholder="Хозяева" className={matchField} value={newMatch.homeTeam}
+                      onChange={e => setNewMatch({...newMatch, homeTeam:e.target.value})}/>
+                  </label>
+                  <label className="min-w-0 text-xs font-semibold text-zinc-300">Гости
+                    <input required placeholder="Гости" className={matchField} value={newMatch.awayTeam}
+                      onChange={e => setNewMatch({...newMatch, awayTeam:e.target.value})}/>
+                  </label>
+                  <label className="min-w-0 text-xs font-semibold text-zinc-300 sm:col-span-2">Турнир
+                    <input required placeholder="Турнир" className={matchField} value={newMatch.tournament}
+                      onChange={e => setNewMatch({...newMatch,tournament:e.target.value})}/>
+                  </label>
+                  <label className="min-w-0 text-xs font-semibold text-zinc-300">Дата
+                    <input type="date" required className={matchField} value={newMatch.date}
+                      onChange={e => setNewMatch({...newMatch,date:e.target.value})}/>
+                  </label>
+                  <label className="min-w-0 text-xs font-semibold text-zinc-300">Время Алматы
+                    <input type="time" required className={matchField} value={newMatch.time}
+                      onChange={e => setNewMatch({...newMatch,time:e.target.value})}/>
+                  </label>
+                  {newMatch.needsTime && !newMatch.time && <p className="sm:col-span-2 text-xs text-amber-200">
+                    Время начала уточняется. Проверьте дату и укажите время Алматы вручную.
+                  </p>}
                   {previousMatch && (
                     <div className="venue-source sm:col-span-2 text-xs text-zinc-300">
                       {venueOverride ? (
@@ -1369,11 +1382,13 @@ export default function AdminPage() {
                       </p>
                     )}
                 </div>
+                </fieldset>
                 <button
                   type="submit"
-                  className="rounded-xl bg-[#da291c] px-4 py-2.5 text-xs font-bold text-white"
+                  disabled={creating || !newClubId}
+                  className="w-full rounded-xl bg-[#ff601f] px-5 py-3 text-sm font-bold text-black disabled:opacity-60 sm:w-auto"
                 >
-                  Создать матч
+                  {creating ? "Создаём…" : "Создать матч"}
                 </button>
               </form>
             )}
