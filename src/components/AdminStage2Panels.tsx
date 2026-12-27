@@ -499,9 +499,11 @@ export function AdminRewardsPanel({
 }
 
 export function AdminQuizzesPanel({
+  owner,
   quizzes,
   onReload,
 }: {
+  owner:boolean;
   quizzes: AdminQuiz[];
   onReload: () => Promise<void>;
 }) {
@@ -601,7 +603,7 @@ export function AdminQuizzesPanel({
             min={0}
             step="0.5"
             placeholder="Награда (баллы)"
-            value={pointsReward}
+            disabled={!owner} aria-label="Награда за квиз" value={pointsReward}
             onChange={(e) => setPointsReward(e.target.value)}
             className="rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-xs text-white"
           />
@@ -753,10 +755,11 @@ export function AdminQuizzesPanel({
 }
 
 export interface AdminAccount {
+  club_id?:number|null;
   id: number;
   username: string;
   display_name: string;
-  role: "owner" | "scanner" | "partner";
+  role: "owner" | "scanner" | "partner" | "club";
   is_active: boolean;
   created_at: string;
   last_login_at: string | null;
@@ -956,11 +959,13 @@ export function AdminAnalyticsPanel({
 }
 
 export function AdminAccountsCard({
+  clubs,
   admins,
   currentAdminId,
   onReload,
   onNotify,
 }: {
+  clubs: AdminClub[];
   admins: AdminAccount[];
   currentAdminId: number;
   onReload: () => Promise<void>;
@@ -970,7 +975,7 @@ export function AdminAccountsCard({
     username: "",
     displayName: "",
     password: "",
-    role: "scanner" as "owner" | "scanner" | "partner",
+    clubId:"",role: "scanner" as "owner" | "scanner" | "partner" | "club",
   });
 
   async function handleCreate(e: React.FormEvent) {
@@ -985,7 +990,7 @@ export function AdminAccountsCard({
       onNotify("err", json.error || "Не удалось создать аккаунт");
       return;
     }
-    setForm({ username: "", displayName: "", password: "", role: "scanner" });
+    setForm({ username: "", displayName: "", password: "", clubId:"",role: "scanner" });
     onNotify("ok", "Аккаунт сотрудника создан!");
     await onReload();
   }
@@ -1021,6 +1026,7 @@ export function AdminAccountsCard({
           Сотрудники и роли ({admins.length})
         </h2>
         <p className="text-xs text-zinc-400">
+          <b>Админ сообщества</b> управляет матчами и активностями одного клуба. Только владелец меняет балансы и VIP.<br/>
           Роль <b>Сканер</b> видит только QR-сканер и выдачу подарков на входе (без
           телефонов, выручки и удаления участников).
         </p>
@@ -1042,7 +1048,7 @@ export function AdminAccountsCard({
                       : "bg-sky-500/20 text-sky-300"
                   }`}
                 >
-                  {a.role === "owner"
+                  {a.role === "club" ? "Админ · "+clubs.find(c=>c.id===a.club_id)?.name : a.role === "owner"
                     ? "Владелец"
                     : a.role === "partner"
                     ? "Партнёр"
@@ -1107,15 +1113,20 @@ export function AdminAccountsCard({
             onChange={(e) =>
               setForm({
                 ...form,
-                role: e.target.value as "owner" | "scanner" | "partner",
+                role: e.target.value as "owner" | "scanner" | "partner" | "club",
               })
             }
             className="rounded-xl border border-white/10 bg-[#13161d] px-3 py-2 text-xs text-white"
           >
+            <option value="club">Админ сообщества</option>
             <option value="scanner">Сканер (только вход и подарки)</option>
             <option value="partner">Партнёр (проверка VIP и списание скидки)</option>
             <option value="owner">Владелец (полный доступ)</option>
           </select>
+          {form.role==="club"&&<select required aria-label="Сообщество администратора" value={form.clubId} onChange={e=>setForm({...form,clubId:e.target.value})} className="min-w-0 rounded-xl border border-white/10 bg-[#13161d] px-3 py-2 text-sm">
+            <option value="">Выберите сообщество</option>
+            {clubs.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>}
         </div>
         <button
           type="submit"
@@ -1286,11 +1297,13 @@ export function AdminVipPaymentsCard({
 }
 
 export function AdminClubsCard({
+  owner,
   visuals,
   clubs,
   onReload,
   onNotify,
 }: {
+  owner:boolean;
   visuals: Record<string,string>;
   clubs: AdminClub[];
   onReload: () => Promise<void>;
@@ -1368,14 +1381,14 @@ export function AdminClubsCard({
                 </div>
               </div>
             </div>
-            <button
+            {owner&&<button
               type="button"
               onClick={() => handleDeleteClub(c.id, c.name)}
               className="rounded-lg border border-red-500/30 bg-red-500/10 p-1.5 text-red-400"
               title="Удалить сообщество"
             >
               <Trash2 className="h-3.5 w-3.5" />
-            </button>
+            </button>}
           </div>
           <label className="my-3 flex flex-wrap items-center gap-3 text-sm font-bold">
             Календарь команды
@@ -1397,7 +1410,7 @@ export function AdminClubsCard({
         ))}
       </div>
 
-      <form onSubmit={handleAddClub} className="rounded-2xl bg-[#0b0d12] p-3.5 space-y-2.5">
+      {owner&&<form onSubmit={handleAddClub} className="rounded-2xl bg-[#0b0d12] p-3.5 space-y-2.5">
         <div className="text-xs font-bold text-zinc-300">+ Добавить сообщество клуба</div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           <input
@@ -1439,7 +1452,7 @@ export function AdminClubsCard({
             Добавить
           </button>
         </div>
-      </form>
+      </form>}
     </div>
   );
 }

@@ -29,7 +29,7 @@ export async function POST(
         kind: "quiz" | "poll";
         points_reward: number;
         is_active: boolean;
-      }>(`SELECT * FROM quizzes WHERE id = $1`, [quizId]);
+      }>(`SELECT * FROM quizzes WHERE id = $1 AND (club_id IS NULL OR club_id IN (SELECT club_id FROM club_memberships WHERE user_id=$2))`, [quizId,member.id]);
       const quiz = quizRes.rows[0];
       if (!quiz || !quiz.is_active) {
         throw new Error("NOT_FOUND");

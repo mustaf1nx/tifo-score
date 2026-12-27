@@ -6,10 +6,10 @@ export type Kind = "gift" | "partner";
 import { queryAll } from "./db";
 export type ImageKind = Kind | "club" | "club-bg" | "match-bg";
 
-export async function clubVisuals(matches: { id: number }[]) {
+export async function clubVisuals(matches: { id: number }[], clubId?:number) {
   const rows = await queryAll<{ name: string; version: string }>(
-    "SELECT kind || '-' || coalesce(club_id,match_id) AS name, version FROM club_visuals WHERE club_id IS NOT NULL OR match_id=ANY($1::int[])",
-    [matches.map((m) => m.id)],
+    "SELECT kind || '-' || coalesce(club_id,match_id) AS name, version FROM club_visuals WHERE (club_id IS NOT NULL AND ($2::int IS NULL OR club_id=$2)) OR match_id=ANY($1::int[])",
+    [matches.map((m) => m.id),clubId??null],
   );
   return Object.fromEntries(rows.map((r) => [r.name, "/api/reward-images/" + r.version]));
 }

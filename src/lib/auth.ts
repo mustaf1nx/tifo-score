@@ -9,7 +9,7 @@ const ADMIN_SESSION_TTL_SEC = 60 * 60 * 24 * 7; // 7 days
 const MEMBER_SESSION_TTL_SEC = 60 * 60 * 24 * 90; // 90 days
 
 export type VipStatus = "none" | "active" | "paused" | "expired";
-export type AdminRole = "owner" | "scanner" | "partner";
+export type AdminRole = "club" | "owner" | "scanner" | "partner";
 
 export interface UserRecord {
   id: number;
@@ -38,6 +38,7 @@ export interface UserRecord {
 }
 
 export interface AdminRecord {
+  club_id: number | null;
   id: number;
   username: string;
   display_name: string;
@@ -278,7 +279,7 @@ export async function getCurrentAdmin(): Promise<AdminRecord | null> {
   if (!raw) return null;
 
   const row = await queryOne<AdminRecord>(
-    `SELECT a.id, a.username, a.display_name, a.role, a.is_active
+    `SELECT a.id, a.username, a.display_name, a.role, a.club_id, a.is_active
      FROM admin_sessions s
      JOIN admin_users a ON a.id = s.admin_user_id
      WHERE s.token_hash = $1

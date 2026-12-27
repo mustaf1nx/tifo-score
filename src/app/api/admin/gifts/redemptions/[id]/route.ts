@@ -7,7 +7,7 @@ export async function POST(
   context: { params: Promise<{ id: string }> }
 ) {
   const admin = await getCurrentAdmin();
-  if (!admin) {
+  if (!admin || admin.role === "club") {
     return NextResponse.json({ error: "Нет прав администратора" }, { status: 403 });
   }
 

@@ -1,6 +1,6 @@
 import { validTeam } from "@/lib/calendar";
 import { NextResponse } from "next/server";
-import { query, queryOne } from "@/lib/db";
+import { query, queryOne, runInTransaction } from "@/lib/db";
 import { isAdminAuthenticated } from "@/lib/auth";
 
 export async function PATCH(
@@ -60,6 +60,11 @@ export async function DELETE(
     return NextResponse.json({ error: "Нет прав администратора" }, { status: 403 });
   }
   const { id } = await context.params;
-  await query(`DELETE FROM clubs WHERE id = $1`, [Number(id)]);
+  await runInTransaction(async client => {
+    await client.query("SELECT id FROM clubs WHERE id=$1 FOR UPDATE",[Number(id)]);
+    // A deleted club's quizzes must not become active platform-wide quizzes.
+    await client.query("UPDATE quizzes SET is_active=false WHERE club_id=$1",[Number(id)]);
+    await client.query("DELETE FROM clubs WHERE id=$1",[Number(id)]);
+  });
   return NextResponse.json({ ok: true });
 }

@@ -1,3 +1,4 @@
+import {clubOverview} from "@/lib/clubOverview";
 import { clubVisuals } from "@/lib/rewardImages";
 import { NextResponse } from "next/server";
 import { queryAll } from "@/lib/db";
@@ -15,6 +16,8 @@ export async function GET() {
   if (!currentAdmin) {
     return NextResponse.json({ error: "Доступ только для администратора" }, { status: 401 });
   }
+
+  if(currentAdmin.role==="club")return clubOverview(currentAdmin);
 
   // Restricted partner view: only partner redemption logs (no phones, no revenue, no user management)
   if (currentAdmin.role === "partner") {
@@ -174,6 +177,7 @@ export async function GET() {
     });
   }
 
+  if(currentAdmin.role!=="owner")return new Response(null,{status:403});
   const settings = await getScoringSettings();
 
   const [
@@ -462,7 +466,7 @@ export async function GET() {
       created_at: string | Date;
       last_login_at: string | Date | null;
     }>(
-      `SELECT id, username, display_name, role, is_active, created_at, last_login_at
+      `SELECT id, username, display_name, role, club_id, is_active, created_at, last_login_at
        FROM admin_users
        ORDER BY CASE WHEN role = 'owner' THEN 0 ELSE 1 END, id ASC`
     ),

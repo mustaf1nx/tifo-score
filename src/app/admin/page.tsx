@@ -65,7 +65,7 @@ interface AdminOverview {
     id: number;
     username: string;
     displayName: string;
-    role: "owner" | "scanner" | "partner";
+    role: "owner" | "scanner" | "partner" | "club";
   };
   adminUsers: AdminAccount[];
   stats: {
@@ -270,7 +270,7 @@ export default function AdminPage() {
   const [loggingIn, setLoggingIn] = useState(false);
 
   const [tab, setTab] = useState<
-    "scanner" | "draws" | "matches" | "users" | "rewards" | "quizzes" | "analytics" | "ledger" | "settings"
+    "scanner" | "draws" | "matches" | "clubs" | "users" | "rewards" | "quizzes" | "analytics" | "ledger" | "settings"
   >("scanner");
   const [drawMatchId, setDrawMatchId] = useState<number | null>(null);
   const [selectedMatchId, setSelectedMatchId] = useState<number>(1);
@@ -436,6 +436,7 @@ export default function AdminPage() {
     setTab("scanner");
     setShowPassword(false);
     setData(null);
+    window.location.reload();
   }
 
   async function handlePartnerVerify(code: string, record = false) {
@@ -508,7 +509,7 @@ export default function AdminPage() {
         setScanBanner({
           status: "checked_in",
           title: `Отмечен! +${json.pointsAwarded} б. · ${json.member.fullName}`,
-          subtitle: `${json.member.cardCode || "Без карты"} · Баланс: ${json.balance} б.${
+          subtitle: data?.currentAdmin?.role==="club" ? json.member.cardCode || "Без карты" : `${json.member.cardCode || "Без карты"} · Баланс: ${json.balance} б.${
             json.multiplier > 1 ? ` · Серия ×${json.multiplier}` : ""
           }`,
           checkinId: json.checkinId,
@@ -861,15 +862,16 @@ export default function AdminPage() {
 
   const activeMatch = data.matches.find((m) => m.id === selectedMatchId);
   const drawMatch = data.matches.find(m => m.id === drawMatchId) ?? activeMatch;
-  const role = data.currentAdmin?.role ?? "owner";
+  const role = data.currentAdmin?.role ?? "scanner";
   const isOwner = role === "owner";
+  const manager = isOwner || role === "club";
   type FanPrediction = (typeof data.users)[number]["predictions"][number] & {
     id: number;
     name: string;
     card: string | null;
   };
   const predictionsByMatch = new Map<number, FanPrediction[]>();
-  if (isOwner && tab === "matches") {
+  if (manager && tab === "matches") {
     for (const user of data.users) {
       for (const p of user.predictions) {
         const rows = predictionsByMatch.get(p.match_id) ?? [];
@@ -880,7 +882,7 @@ export default function AdminPage() {
   }
   const isPartner = role === "partner";
 
-  const sections = [
+  const menu = [
     {id:"scanner", label:isPartner?"Проверка VIP":"QR-сканер", icon:ScanLine, count:0},
     {id:"draws", label:"Розыгрыши", icon:Tickets, count:0},
     {id:"matches", label:"Матчи и счёт", icon:Trophy, count:0},
@@ -889,15 +891,17 @@ export default function AdminPage() {
     {id:"quizzes", label:"Квизы", icon:HelpCircle, count:0},
     {id:"analytics", label:"Аналитика", icon:BarChart3, count:0},
     {id:"ledger", label:"Журнал", icon:History, count:0},
+    {id:"clubs",label:"Сообщества",icon:Users,count:0},
     {id:"settings", label:"VIP и правила", icon:Settings, count:data.stats.pendingPaymentsCount}
   ] as const;
+  const sections = menu.filter(item=>isOwner || ["scanner","matches","analytics","users","quizzes","draws"].includes(item.id));
   const current = sections.find(item=>item.id===tab) ?? sections[0];
   const openSection = (id:typeof tab) => {
     if (id === "draws") setDrawMatchId(selectedMatchId);
     setTab(id);
     window.scrollTo(0,0);
   };
-  const roleName = isOwner ? "Владелец" : isPartner ? "Партнёр" : "Сканер";
+  const roleName = role==="club"?data.clubs[0]?.name:isOwner ? "Владелец" : isPartner ? "Партнёр" : "Сканер";
   const stats = [
     ["Участники",data.stats.totalUsers, "С картой · "+data.stats.cardsIssued,Users],
     ["Отметки",activeMatch?.checkin_count ?? data.stats.activeCheckins, "На входе",ScanLine],
@@ -1014,8 +1018,8 @@ export default function AdminPage() {
         </div>
       )}
 
-      <div className={isOwner?"ops-layout":"ops-layout compact"}>
-        {isOwner && <nav className="ops-nav" aria-label="Разделы админки">
+      <div className={manager?"ops-layout":"ops-layout compact"}>
+        {manager && <nav className="ops-nav" aria-label="Разделы админки">
           {sections.map(({id,label,icon:Icon,count})=>
             <button key={id} aria-current={tab===id?"page":undefined} onClick={()=>openSection(id)}>
               <Icon size={19}/>{label}{count>0 && <small>{count}</small>}
@@ -1024,17 +1028,30 @@ export default function AdminPage() {
         <main className="ops-main">
           <div className="ops-heading">
             <h1>{current.label}</h1>
-            {isOwner && <label className="ops-menu">Разделы <ChevronDown size={16}/>
+            {manager && <label className="ops-menu">Разделы <ChevronDown size={16}/>
               <select aria-label="Разделы админки" value={tab} onChange={e=>openSection(e.target.value as typeof tab)}>
                 {sections.map(({id,label,count})=><option value={id} key={id}>{label}{count?" · "+count:""}</option>)}
               </select>
             </label>}
           </div>
+          {role==="club" && tab==="analytics" && <>
+            <p className="mb-3 font-bold text-orange-400">{data.clubs[0]?.name} · За всё время</p>
+            <div className="grid grid-cols-2 gap-3">
+            {[
+             ["Участники",data.users.length],
+             ["Матчи",data.matches.length],
+             ["Посещения",data.matches.reduce((n,m)=>n+m.checkin_count,0)],
+             ["Прогнозы",data.matches.reduce((n,m)=>n+m.prediction_count,0)],
+             ["Квизы и опросы",data.quizzes.length],
+             ["Ответы",data.quizzes.reduce((n,q)=>n+Number(q.submissions_count||0),0)]
+            ].map(([key,value])=><article key={key} className="rounded-2xl bg-white/5 p-4"><strong className="block text-2xl">{value}</strong><span className="text-zinc-300 text-sm">{key}</span></article>)}
+            </div>
+          </>}
           {isOwner && tab==="analytics" && <div className="ops-stats">
             {stats.map(([label,value,note,Icon])=><div key={label}><span><Icon size={16}/>{label}</span><strong>{value}</strong><small>{note}</small></div>)}
           </div>}
 
-        {isOwner && tab === "draws" && (
+        {manager && tab === "draws" && (
           drawMatch ? (
             <div className="space-y-4">
               <section className="ops-match">
@@ -1085,11 +1102,11 @@ export default function AdminPage() {
                   </> : <h2>Нет доступных матчей</h2>}
                 </div>
                 {activeMatch && <div className="ops-score">
-                  {isOwner && <span><b>{activeMatch.rsvp_count ?? 0}</b>Собираются</span>}
+                  {manager && <span><b>{activeMatch.rsvp_count ?? 0}</b>Собираются</span>}
                   <span><b>{activeMatch.checkin_count}</b>На входе</span>
-                  {isOwner && <span><b>{activeMatch.prediction_count}</b>Прогнозы</span>}
+                  {manager && <span><b>{activeMatch.prediction_count}</b>Прогнозы</span>}
                 </div>}
-                {isOwner && activeMatch && <MatchGuests key={activeMatch.id} match={activeMatch} />}
+                {manager && activeMatch && <MatchGuests key={activeMatch.id} match={activeMatch} />}
               </section>
             )}
 
@@ -1270,10 +1287,24 @@ export default function AdminPage() {
         )}
 
         {/* TAB 2: MATCHES & SCORE SETTLEMENT */}
-        {tab === "matches" && (
+        {isOwner && tab==="clubs" && <div className="space-y-4">
+          <AdminClubsCard owner={isOwner} clubs={data.clubs} visuals={data.visuals} onReload={loadOverview} onNotify={notify}/>
+          {!!data.matches.length && <details className="visual-settings">
+            <summary>Фон отдельного матча</summary>
+            {data.matches.map(m=><div key={m.id}>
+                  <details className="visual-settings">
+                    <summary>{m.home_team} — {m.away_team} · {formatTs(m.kickoff_at)} · {data.visuals["match-bg-"+m.id] ? "Свой" : data.visuals["club-bg-"+m.club_id] ? "От клуба" : "Стандартный"}</summary>
+                    <RewardImageControl kind="match-bg" id={m.id} name={m.home_team+" — "+m.away_team}
+                      url={data.visuals["match-bg-"+m.id]} fallback={data.visuals["club-bg-"+m.club_id] || "/stands.webp"} onSaved={loadOverview} />
+                    <p>Только для этой игры. JPG, PNG или WebP до 10 МБ · 16:9</p>
+                  </details>
+            </div>)}
+          </details>}
+        </div>}
+        {manager && tab === "matches" && (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-extrabold">Матчи и расчёт баллов</h2>
+              <h2 className="text-sm font-bold text-zinc-300">{role==="club" ? data.clubs[0]?.name : "Все матчи"}</h2>
               <button
                 type="button"
                 onClick={() => {
@@ -1377,10 +1408,7 @@ export default function AdminPage() {
               </form>
             )}
 
-            <details className="visual-settings">
-              <summary>Клубы · Аватары и фоны</summary>
-              <AdminClubsCard clubs={data.clubs} visuals={data.visuals} onReload={loadOverview} onNotify={notify} />
-            </details>
+
             {data.matches.map((m) => {
               const forecasts = predictionsByMatch.get(m.id) ?? [];
               forecasts.sort((a,b) => b.updated_at.localeCompare(a.updated_at));
@@ -1443,8 +1471,8 @@ export default function AdminPage() {
                     </div>
                   </div>
 
-                  {isOwner && <MatchGuests match={m} />}
-                  {isOwner && (
+                  {manager && <MatchGuests match={m} />}
+                  {manager && (
                     <details className="match-forecasts rounded-2xl border border-white/10 bg-black/20">
                       <summary className="cursor-pointer p-3 text-sm font-bold text-orange-400">
                         Прогнозы болельщиков · {forecasts.length}
@@ -1465,12 +1493,7 @@ export default function AdminPage() {
                       </div>
                     </details>
                   )}
-                  <details className="visual-settings">
-                    <summary>Фон матча · {data.visuals["match-bg-"+m.id] ? "Свой" : data.visuals["club-bg-"+m.club_id] ? "От клуба" : "Стандартный"}</summary>
-                    <RewardImageControl kind="match-bg" id={m.id} name={m.home_team+" — "+m.away_team}
-                      url={data.visuals["match-bg-"+m.id]} fallback={data.visuals["club-bg-"+m.club_id] || "/stands.webp"} onSaved={loadOverview} />
-                    <p>Только для этой игры. JPG, PNG или WebP до 10 МБ · 16:9</p>
-                  </details>
+
                   {/* Final Score Input */}
                   <div className="rounded-2xl border border-white/8 bg-[#0b0d12] p-3.5 space-y-3">
                     <div className="text-xs font-bold text-zinc-300">
@@ -1530,7 +1553,15 @@ export default function AdminPage() {
         )}
 
         {/* TAB 3: USERS */}
-        {tab === "users" && (
+        {role==="club" && tab==="users" && <div className="space-y-3">
+          <input type="search" value={userQuery} onChange={e=>setUserQuery(e.target.value)} placeholder="Имя или карта" className="w-full rounded-xl bg-white/10 p-3"/>
+          {filteredUsers.map(u=><article key={u.id} className="rounded-2xl bg-white/5 p-4 text-sm">
+            <strong>{u.fullName}</strong> · {u.cardCode || "Без карты"}
+            <p className="mt-2">Посещения · {u.attendanceCount}　Прогнозы · {u.predictions.length}</p>
+          </article>)}
+          {!filteredUsers.length && <p>Участников не найдено</p>}
+        </div>}
+        {isOwner && tab === "users" && (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative flex-1 ops-search">
@@ -1745,7 +1776,7 @@ export default function AdminPage() {
         )}
 
         {/* TAB: REWARDS & PARTNERS */}
-        {tab === "rewards" && (
+        {isOwner && tab === "rewards" && (
           <AdminRewardsPanel
             gifts={data.gifts}
             redemptions={data.giftRedemptions}
@@ -1756,11 +1787,11 @@ export default function AdminPage() {
 
         {/* TAB: QUIZZES & POLLS */}
         {tab === "quizzes" && (
-          <AdminQuizzesPanel quizzes={data.quizzes} onReload={loadOverview} />
+          <AdminQuizzesPanel owner={isOwner} quizzes={data.quizzes} onReload={loadOverview} />
         )}
 
         {/* TAB: ANALYTICS */}
-        {tab === "analytics" && data.analytics && (
+        {isOwner && tab === "analytics" && data.analytics && (
           <AdminAnalyticsPanel
             stats={data.stats}
             analytics={data.analytics}
@@ -1771,7 +1802,7 @@ export default function AdminPage() {
         )}
 
         {/* TAB 4: POINT LEDGER */}
-        {tab === "ledger" && (
+        {isOwner && tab === "ledger" && (
           <div className="rounded-3xl border border-white/10 bg-[#13161d] p-4 space-y-3">
             <div>
               <h2 className="text-base font-extrabold">
@@ -1849,7 +1880,7 @@ export default function AdminPage() {
         )}
 
         {/* TAB 5: VIP LEADS & SCORING SETTINGS */}
-        {tab === "settings" && (
+        {isOwner && tab === "settings" && (
           <div className="space-y-5">
             {/* Scoring Rules Form */}
             <form
@@ -2150,7 +2181,7 @@ export default function AdminPage() {
             {/* Admin Accounts & Roles */}
             {data.currentAdmin && (
               <AdminAccountsCard
-                admins={data.adminUsers ?? []}
+                clubs={data.clubs} admins={data.adminUsers ?? []}
                 currentAdminId={data.currentAdmin.id}
                 onReload={loadOverview}
                 onNotify={notify}
