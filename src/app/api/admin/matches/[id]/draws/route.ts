@@ -4,6 +4,7 @@ import { queryAll, queryOne, runInTransaction } from "@/lib/db";
 
 type Context = { params: Promise<{ id: string }> };
 const eligible = `FROM checkins c JOIN users u ON u.id=c.user_id
+  JOIN predictions p ON p.match_id=c.match_id AND p.user_id=c.user_id
   WHERE c.match_id=$1 AND c.cancelled_at IS NULL AND NOT u.is_test`;
 const result = `SELECT d.id,d.prize,d.instructions,d.entrants,d.created_at,d.read_at,
   u.full_name AS name,u.card_code AS card FROM match_draws d LEFT JOIN users u ON u.id=d.user_id`;
@@ -54,10 +55,10 @@ export async function POST(request: Request, { params }: Context) {
       await client.query("SELECT id FROM match_draws WHERE match_id=$1 ORDER BY id DESC LIMIT 1", [id])
     ).rows[0];
     if ((last?.id ?? 0) !== body.lastId) return fail("Розыгрыш уже состоялся. Проверьте историю.", 409);
-    // Active check-ins have a unique index on (user_id, match_id).
+    // Active check-ins and predictions are each unique per user and match.
     const people = (
       await client.query(
-        "SELECT c.user_id,u.full_name " + eligible + " ORDER BY c.user_id FOR SHARE OF c,u",
+        "SELECT c.user_id,u.full_name " + eligible + " ORDER BY c.user_id FOR SHARE OF c,u,p",
         [id],
       )
     ).rows;

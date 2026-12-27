@@ -10,7 +10,7 @@ import { useCallback, useEffect, useState } from "react";
 import "./admin.css";
 import Link from "next/link";
 import {
-  AlertTriangle,
+  AlertTriangle, Tickets,
   ChevronDown, CalendarDays, MapPin, ScanLine, Eye, EyeOff,
   ArrowLeft,
   BarChart3,
@@ -264,8 +264,9 @@ export default function AdminPage() {
   const [loggingIn, setLoggingIn] = useState(false);
 
   const [tab, setTab] = useState<
-    "scanner" | "matches" | "users" | "rewards" | "quizzes" | "analytics" | "ledger" | "settings"
+    "scanner" | "draws" | "matches" | "users" | "rewards" | "quizzes" | "analytics" | "ledger" | "settings"
   >("scanner");
+  const [drawMatchId, setDrawMatchId] = useState<number | null>(null);
   const [selectedMatchId, setSelectedMatchId] = useState<number>(1);
   const [scanBusy, setScanBusy] = useState(false);
   const [scanBanner, setScanBanner] = useState<ScanBanner | null>(null);
@@ -861,6 +862,7 @@ export default function AdminPage() {
   });
 
   const activeMatch = data.matches.find((m) => m.id === selectedMatchId);
+  const drawMatch = data.matches.find(m => m.id === drawMatchId) ?? activeMatch;
   const role = data.currentAdmin?.role ?? "owner";
   const isOwner = role === "owner";
   type FanPrediction = (typeof data.users)[number]["predictions"][number] & {
@@ -882,6 +884,7 @@ export default function AdminPage() {
 
   const sections = [
     {id:"scanner", label:isPartner?"Проверка VIP":"QR-сканер", icon:ScanLine, count:0},
+    {id:"draws", label:"Розыгрыши", icon:Tickets, count:0},
     {id:"matches", label:"Матчи и счёт", icon:Trophy, count:0},
     {id:"users", label:"Участники", icon:Users, count:data.users.length},
     {id:"rewards", label:"Подарки и партнёры", icon:Gift, count:data.stats.pendingGiftsCount},
@@ -892,6 +895,7 @@ export default function AdminPage() {
   ] as const;
   const current = sections.find(item=>item.id===tab) ?? sections[0];
   const openSection = (id:typeof tab) => {
+    if (id === "draws") setDrawMatchId(selectedMatchId);
     setTab(id);
     window.scrollTo(0,0);
   };
@@ -1031,6 +1035,31 @@ export default function AdminPage() {
           {isOwner && tab==="analytics" && <div className="ops-stats">
             {stats.map(([label,value,note,Icon])=><div key={label}><span><Icon size={16}/>{label}</span><strong>{value}</strong><small>{note}</small></div>)}
           </div>}
+
+        {isOwner && tab === "draws" && (
+          drawMatch ? (
+            <div className="space-y-4">
+              <section className="ops-match">
+                <div className="ops-game" style={matchTheme(data.visuals, drawMatch.id, drawMatch.club_id)}>
+                  <div className="ops-meta">
+                    <span><CalendarDays size={15}/>{formatTs(drawMatch.kickoff_at)} · Алматы</span>
+                    <label className="ops-menu">Выбрать матч <ChevronDown size={15}/>
+                      <select aria-label="Матч для розыгрыша" value={drawMatch.id}
+                        onChange={e => setDrawMatchId(Number(e.target.value))}>
+                        {data.matches.map(m => (
+                          <option key={m.id} value={m.id}>{formatTs(m.kickoff_at)} · {m.home_team} — {m.away_team} · {m.club_name}</option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                  <h2>{drawMatch.home_team} <span>—</span> {drawMatch.away_team}</h2>
+                  <div className="ops-location">{drawMatch.club_name}</div>
+                </div>
+              </section>
+              <MatchDraw key={drawMatch.id} match={drawMatch} expanded />
+            </div>
+          ) : <p>Сначала создайте матч в разделе «Матчи и счёт».</p>
+        )}
 
         {/* TAB 1: QR SCANNER (owner / scanner / partner) */}
         {tab === "scanner" && (
