@@ -2,6 +2,7 @@
 
 import { achievementDefaults, computeAchievements } from "@/lib/achievements";
 import { VenueEditor, VenueFields } from "@/components/VenueFields";
+import { MatchDraw } from "@/components/MatchDraw";
 import { MatchGuests } from "@/components/MatchGuests";
 import { matchTheme } from "@/lib/clubTheme";
 import { RewardImageControl } from "@/components/RewardImageControl";
@@ -1415,6 +1416,7 @@ export default function AdminPage() {
                   </div>
 
                   {isOwner && <MatchGuests match={m} />}
+                  {isOwner && <MatchDraw match={m} />}
                   {isOwner && (
                     <details className="match-forecasts rounded-2xl border border-white/10 bg-black/20">
                       <summary className="cursor-pointer p-3 text-sm font-bold text-orange-400">

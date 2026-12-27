@@ -19,6 +19,7 @@ export async function GET() {
       "matches",
       "predictions",
       "checkins",
+      "match_draws",
       "point_ledger",
       "vip_intents",
       "gifts",

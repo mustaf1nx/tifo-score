@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useState, useCallback } from "react";
 import { Coins, Panel } from "./FanUI";
+import { FanInbox } from "./FanInbox";
 import { UnlockToast } from "./UnlockToast";
 import type { MeData } from "@/lib/useMe";
 import Link from "next/link";
@@ -53,13 +54,14 @@ function MemberShell({ children, member }: AppShellProps) {
             aria-label="Tifo Score"
             className="h-8 w-24 bg-[url('/tifo.webp')] bg-contain bg-left bg-no-repeat"
           />
+          <FanInbox />
           <button
             type="button"
             data-coin-balance
             aria-haspopup="dialog"
             aria-label={`Баланс ${balance}. Как заработать монеты?`}
             onClick={() => setShowGuide(true)}
-            className="ml-auto mr-2 flex items-center gap-1 rounded-full border border-amber-400/25 bg-amber-400/10 px-2 py-1 text-sm font-bold text-amber-200"
+            className="mr-2 flex items-center gap-1 rounded-full border border-amber-400/25 bg-amber-400/10 px-2 py-1 text-sm font-bold text-amber-200"
           >
             <span className="coin" aria-hidden />
             {balance}
@@ -69,7 +71,7 @@ function MemberShell({ children, member }: AppShellProps) {
             href="/profile#qr"
             className="flex items-center gap-1 rounded-full bg-white/10 px-3 py-2 text-xs font-bold"
           >
-            <QrCode size={17} /> Мой QR
+            <QrCode size={17} /><span className="max-[360px]:sr-only">Мой QR</span>
           </a>
         </div>
       </header>

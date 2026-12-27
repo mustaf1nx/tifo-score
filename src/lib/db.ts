@@ -129,6 +129,21 @@ async function initSchemaAndSeed(pool: Pool): Promise<void> {
         ON checkins(user_id, match_id)
         WHERE cancelled_at IS NULL;
 
+      -- Each result is also the winner's inbox entry, committed in one write.
+      CREATE TABLE IF NOT EXISTS match_draws (
+        id SERIAL PRIMARY KEY,
+        match_id INTEGER REFERENCES matches(id) ON DELETE SET NULL,
+        event_label TEXT NOT NULL,
+        user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        prize TEXT NOT NULL,
+        instructions TEXT NOT NULL,
+        entrants INTEGER NOT NULL CHECK (entrants > 0),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        read_at TIMESTAMPTZ
+      );
+      CREATE INDEX IF NOT EXISTS idx_draw_match ON match_draws(match_id, id DESC);
+      CREATE INDEX IF NOT EXISTS idx_draw_winner ON match_draws(user_id, id DESC);
+
       CREATE TABLE IF NOT EXISTS point_ledger (
         id SERIAL PRIMARY KEY,
         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
