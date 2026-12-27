@@ -23,7 +23,8 @@
     "qrcode": "^1.5.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "sharp": "0.35.6"
+    "sharp": "0.35.6",
+    "write-excel-file": "^2.3.10"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.1.6",
