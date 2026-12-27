@@ -88,8 +88,15 @@ export function MatchPredictionCard({
   onSaved,
 }: MatchPredictionCardProps) {
   const [expanded, setExpanded] = useState(false);
-  const [home, setHome] = useState<number>(match.prediction?.homeScore ?? 2);
-  const [away, setAway] = useState<number>(match.prediction?.awayScore ?? 1);
+  const [draft, setDraft] = useState<{home: number; away: number} | null>(null);
+  const home = draft?.home ?? match.prediction?.homeScore ?? 2;
+  const away = draft?.away ?? match.prediction?.awayScore ?? 1;
+  const changed = home !== match.prediction?.homeScore || away !== match.prediction?.awayScore;
+
+  function editScore(home: number, away: number) {
+    setFeedback(null);
+    setDraft({home, away});
+  }
   const [saving, setSaving] = useState(false);
   const [joining, setJoining] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(
@@ -131,9 +138,15 @@ export function MatchPredictionCard({
         type: "ok",
         text: `Прогноз ${home}:${away} сохранён!`,
       });
-      await onSaved();
+      try {
+        await onSaved();
+        setDraft(null);
+      } catch {
+        // The write succeeded even if refreshing the dashboard failed.
+        setFeedback({ type: "ok", text: "Прогноз сохранён. Обновите страницу, чтобы увидеть его." });
+      }
     } catch {
-      setFeedback({ type: "err", text: "Ошибка сети" });
+      setFeedback({ type: "err", text: "Нет подтверждения. Проверьте соединение и повторите сохранение." });
     } finally {
       setSaving(false);
     }
@@ -351,7 +364,7 @@ export function MatchPredictionCard({
         ) : match.predictionOpen ? (
           <details>
           <summary className="flex cursor-pointer items-center justify-center gap-2 rounded-2xl bg-white/10 py-3 text-sm font-bold">
-            {match.prediction ? "Ваш прогноз " + match.prediction.homeScore + " : " + match.prediction.awayScore : "Сделать прогноз"}
+            {match.prediction ? "✓ Ваш прогноз " + match.prediction.homeScore + " : " + match.prediction.awayScore : "Сделать прогноз"}
             <span className="coin" aria-hidden/>+{pointsExact}
           </summary>
           <p className="my-2 text-center text-xs text-zinc-300">Точный счёт +{pointsExact} · Исход +{pointsOutcome}</p>
@@ -373,7 +386,8 @@ export function MatchPredictionCard({
               <div className="flex items-center justify-between rounded-xl bg-[#161a24] p-1.5 border border-white/8">
                 <button
                   type="button"
-                  onClick={() => setHome((v) => Math.max(0, v - 1))}
+                  disabled={saving}
+                  onClick={() => editScore(Math.max(0, home - 1), away)}
                   className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/5 text-white active:scale-90"
                   aria-label="Уменьшить голы хозяев"
                 >
@@ -382,7 +396,8 @@ export function MatchPredictionCard({
                 <span className="text-xl font-black tabular-nums">{home}</span>
                 <button
                   type="button"
-                  onClick={() => setHome((v) => Math.min(25, v + 1))}
+                  disabled={saving}
+                  onClick={() => editScore(Math.min(25, home + 1), away)}
                   className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/5 text-white active:scale-90"
                   aria-label="Увеличить голы хозяев"
                 >
@@ -396,7 +411,8 @@ export function MatchPredictionCard({
               <div className="flex items-center justify-between rounded-xl bg-[#161a24] p-1.5 border border-white/8">
                 <button
                   type="button"
-                  onClick={() => setAway((v) => Math.max(0, v - 1))}
+                  disabled={saving}
+                  onClick={() => editScore(home, Math.max(0, away - 1))}
                   className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/5 text-white active:scale-90"
                   aria-label="Уменьшить голы гостей"
                 >
@@ -405,7 +421,8 @@ export function MatchPredictionCard({
                 <span className="text-xl font-black tabular-nums">{away}</span>
                 <button
                   type="button"
-                  onClick={() => setAway((v) => Math.min(25, v + 1))}
+                  disabled={saving}
+                  onClick={() => editScore(home, Math.min(25, away + 1))}
                   className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/5 text-white active:scale-90"
                   aria-label="Увеличить голы гостей"
                 >
@@ -414,9 +431,14 @@ export function MatchPredictionCard({
               </div>
             </div>
 
+            {changed && !feedback && !saving && (
+              <p className="text-center text-xs text-amber-300" role="status">
+                {draft ? "Изменения не сохранены" : "Выберите счёт и нажмите «Сохранить прогноз»"}
+              </p>
+            )}
             {feedback && (
               <div
-                className={`rounded-xl px-3 py-2 text-xs font-semibold ${
+                role="status" className={`rounded-xl px-3 py-2 text-xs font-semibold ${
                   feedback.type === "ok"
                     ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
                     : "bg-red-500/15 text-red-300 border border-red-500/30"
@@ -428,12 +450,13 @@ export function MatchPredictionCard({
 
             <button
               type="button"
-              disabled={saving}
+              disabled={saving || !changed}
               onClick={handleSave}
               className="w-full rounded-xl bg-[#ff601f] py-3 text-sm font-bold text-black transition active:scale-[0.98] hover:bg-orange-400 disabled:opacity-60"
             >
               {saving
                 ? "Сохраняем..."
+                : !changed ? "✓ Прогноз сохранён"
                 : match.prediction
                 ? "Обновить прогноз"
                 : "Сохранить прогноз"}
