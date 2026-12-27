@@ -1,23 +1,26 @@
+import {canManage} from "@/lib/clubAccess";
 import { randomInt } from "node:crypto";
-import { getCurrentAdmin, isAdminAuthenticated, maskName } from "@/lib/auth";
+import { getCurrentAdmin, maskName } from "@/lib/auth";
 import { queryAll, queryOne, runInTransaction } from "@/lib/db";
 
 type Context = { params: Promise<{ id: string }> };
 const eligible = `FROM checkins c JOIN users u ON u.id=c.user_id
   JOIN predictions p ON p.match_id=c.match_id AND p.user_id=c.user_id
   WHERE c.match_id=$1 AND c.cancelled_at IS NULL AND NOT u.is_test`;
+const membersOnly = " AND EXISTS(SELECT 1 FROM club_memberships cm JOIN matches m ON m.club_id=cm.club_id WHERE m.id=$1 AND cm.user_id=u.id)";
 const result = `SELECT d.id,d.prize,d.instructions,d.entrants,d.created_at,d.read_at,d.cancelled_at,
   u.full_name AS name,u.card_code AS card FROM match_draws d LEFT JOIN users u ON u.id=d.user_id`;
 const fail = (error: string, status: number) => Response.json({ error }, { status });
 const validId = (id: number) => Number.isInteger(id) && id > 0 && id <= 2147483647;
 
 export async function GET(_request: Request, { params }: Context) {
-  if (!(await isAdminAuthenticated())) return fail("Нет доступа", 403);
+  const actor=await getCurrentAdmin();
+  if (!actor || !(await canManage("match",Number((await params).id),actor))) return fail("Нет доступа", 403);
   const id = Number((await params).id);
   if (!validId(id)) return fail("Некорректный матч", 400);
   const [count, draws] = await Promise.all([
-    queryOne<{ n: number }>(`SELECT COUNT(*)::int AS n ${eligible}`, [id]),
-    queryAll(result + " WHERE d.match_id=$1 ORDER BY d.id DESC", [id]),
+    queryOne<{ n: number }>(`SELECT COUNT(*)::int AS n ${eligible}${actor.role==="club"?membersOnly:""}`, [id]),
+    queryAll(result + " WHERE d.match_id=$1" + (actor.role==="club"?membersOnly:"") + " ORDER BY d.id DESC", [id]),
   ]);
   return Response.json(
     { count: count?.n ?? 0, draws },
@@ -27,7 +30,7 @@ export async function GET(_request: Request, { params }: Context) {
 
 export async function PATCH(request: Request, { params }: Context) {
   const admin = await getCurrentAdmin();
-  if (admin?.role !== "owner") return fail("Нет доступа", 403);
+  if (!admin || !await canManage("match",Number((await params).id),admin)) return fail("Нет доступа", 403);
   const id = Number((await params).id);
   const body = await request.json().catch(() => null);
   if (!validId(id) || !validId(body?.drawId) || body.action !== "cancel")
@@ -46,7 +49,8 @@ export async function PATCH(request: Request, { params }: Context) {
 }
 
 export async function POST(request: Request, { params }: Context) {
-  if (!(await isAdminAuthenticated())) return fail("Нет доступа", 403);
+  const actor=await getCurrentAdmin();
+  if (!actor || !(await canManage("match",Number((await params).id),actor))) return fail("Нет доступа", 403);
   const id = Number((await params).id);
   const body = await request.json().catch(() => null);
   const prize = typeof body?.prize === "string" ? body.prize.trim() : "";
@@ -78,7 +82,7 @@ export async function POST(request: Request, { params }: Context) {
     // Active check-ins and predictions are each unique per user and match.
     const people = (
       await client.query(
-        "SELECT c.user_id,u.full_name " + eligible + " ORDER BY c.user_id FOR SHARE OF c,u,p",
+        "SELECT c.user_id,u.full_name " + eligible + (actor.role==="club"?membersOnly:"") + " ORDER BY c.user_id FOR SHARE OF c,u,p",
         [id],
       )
     ).rows;

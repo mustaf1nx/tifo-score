@@ -1,10 +1,11 @@
 import { invalidMapLink, validMapLink } from "@/lib/venue";
 import { NextResponse } from "next/server";
 import { queryOne } from "@/lib/db";
-import { isAdminAuthenticated } from "@/lib/auth";
+import { getCurrentAdmin } from "@/lib/auth";
 
 export async function POST(request: Request) {
-  if (!(await isAdminAuthenticated())) {
+  const admin=await getCurrentAdmin();
+  if (admin?.role!=="owner" && (admin?.role!=="club"||!admin.club_id)) {
     return NextResponse.json({ error: "Нет прав администратора" }, { status: 403 });
   }
 
@@ -14,6 +15,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: invalidMapLink }, { status: 400 });
   }
   const clubId = Number(body.clubId);
+  if(admin.role==="club" && clubId!==admin.club_id)return NextResponse.json({error:"Нет доступа"},{status:403});
   const homeTeam = String(body.homeTeam ?? "").trim();
   const awayTeam = String(body.awayTeam ?? "").trim();
   const tournament = String(body.tournament ?? "Матч клуба").trim();

@@ -53,7 +53,7 @@ export async function POST(request: Request) {
       matchId,
     ]);
 
-    if (!match) {
+    if (!match || (admin.role==="club" && match.club_id!==admin.club_id)) {
       return NextResponse.json(
         { status: "not_found", error: "Матч не найден" },
         { status: 404 }
@@ -83,7 +83,7 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!user) {
+    if (!user || (admin.role==="club" && !await queryOne("SELECT 1 FROM club_memberships WHERE user_id=$1 AND club_id=$2",[user.id,admin.club_id]))) {
       return NextResponse.json(
         { status: "not_found", error: `Участник по коду «${rawCode}» не найден` },
         { status: 404 }
@@ -184,6 +184,9 @@ export async function POST(request: Request) {
       };
     });
 
+    if(admin.role==="club"){
+      return NextResponse.json({...result,member:{id:user.id,fullName:user.full_name,cardCode:user.card_code,pendingGifts:[]}});
+    }
     const [balance, pendingGifts] = await Promise.all([
       getUserBalance(user.id),
       queryAll<{ id: number; title: string; image_emoji: string }>(

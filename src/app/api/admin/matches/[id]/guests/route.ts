@@ -1,4 +1,6 @@
-import { isAdminAuthenticated } from "@/lib/auth";
+import {getCurrentAdmin} from "@/lib/auth";
+import {canManage} from "@/lib/clubAccess";
+
 import { queryAll, queryOne } from "@/lib/db";
 import type { SheetData } from "write-excel-file";
 
@@ -18,7 +20,8 @@ const date = new Intl.DateTimeFormat("ru-RU", {
 const timestamp = (v: string | null) => (v ? date.format(new Date(v)) : "");
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  if (!(await isAdminAuthenticated())) return new Response(null, { status: 403 });
+  const admin=await getCurrentAdmin();
+  if (!admin || !(await canManage("match",Number((await params).id),admin))) return new Response(null, { status: 403 });
   const id = Number((await params).id);
   if (!Number.isSafeInteger(id) || id <= 0 || id > 2147483647)
     return new Response(null, { status: 400 });
@@ -41,8 +44,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
      FROM (SELECT user_id, created_at FROM match_rsvps WHERE match_id=$1) r
      FULL JOIN (SELECT user_id, scanned_at FROM checkins WHERE match_id=$1 AND cancelled_at IS NULL) ch USING (user_id)
      JOIN users u ON u.id=COALESCE(r.user_id,ch.user_id)
+     WHERE $2::int IS NULL OR EXISTS(SELECT 1 FROM club_memberships WHERE club_id=$2 AND user_id=u.id)
      ORDER BY ch.scanned_at DESC NULLS LAST, u.full_name, u.id`,
-    [id],
+    [id,admin.club_id],
   );
   const headers = { "Cache-Control": "private, no-store" };
   if (new URL(request.url).searchParams.get("format") !== "xlsx")

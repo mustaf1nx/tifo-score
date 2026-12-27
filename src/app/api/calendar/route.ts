@@ -1,11 +1,12 @@
-import { getCurrentMember, isAdminAuthenticated } from "@/lib/auth";
+import {canManage} from "@/lib/clubAccess";
+import { getCurrentMember } from "@/lib/auth";
 import { leagueSchedule } from "@/lib/leagueSchedule";
 
 import { runInTransaction, queryOne } from "@/lib/db";
 import { calendarTeam, validTeam, type Game } from "@/lib/calendar";
 import { fetchSchedule } from "@/lib/schedule";
 export async function GET(req: Request) {
-  if (!(await getCurrentMember()) && !(await isAdminAuthenticated()))
+  if (!(await getCurrentMember()) && !(await canManage("club",Number(new URL(req.url).searchParams.get("club")))))
     return new Response(null, { status: 401 });
   const id = Number(new URL(req.url).searchParams.get("club"));
   if (!Number.isSafeInteger(id) || id <= 0 || id > 2147483647) return new Response(null, { status: 400 });

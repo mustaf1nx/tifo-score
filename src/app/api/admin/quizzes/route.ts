@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { runInTransaction } from "@/lib/db";
-import { isAdminAuthenticated } from "@/lib/auth";
+import { getCurrentAdmin } from "@/lib/auth";
 
 export async function POST(request: Request) {
-  if (!(await isAdminAuthenticated())) {
+  const admin=await getCurrentAdmin();
+  if (admin?.role!=="owner" && (admin?.role!=="club"||!admin.club_id)) {
     return NextResponse.json({ error: "Нет прав администратора" }, { status: 403 });
   }
 
@@ -11,8 +12,9 @@ export async function POST(request: Request) {
   const title = String(body.title ?? "").trim().slice(0, 140);
   const description = String(body.description ?? "").trim().slice(0, 300);
   const kind = body.kind === "poll" ? "poll" : "quiz";
-  const pointsReward = Math.max(0, Number(body.pointsReward) || 0);
-  const clubId = body.clubId ? Number(body.clubId) : null;
+  const pointsReward = admin.role==="club" ? 5 : Math.max(0, Number(body.pointsReward) || 0);
+  const clubId = body.clubId ? Number(body.clubId) : admin.club_id;
+  if(admin.role==="club" && clubId!==admin.club_id)return NextResponse.json({error:"Нет доступа"},{status:403});
   const questions = Array.isArray(body.questions) ? body.questions : [];
 
   if (!title || questions.length === 0) {

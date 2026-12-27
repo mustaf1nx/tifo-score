@@ -20,8 +20,8 @@ export async function GET() {
     }>(
       `SELECT id, club_id, title, description, kind, points_reward, created_at
        FROM quizzes
-       WHERE is_active = TRUE
-       ORDER BY id DESC`
+       WHERE is_active = TRUE AND (club_id IS NULL OR club_id IN (SELECT club_id FROM club_memberships WHERE user_id=$1))
+       ORDER BY id DESC`, [member.id]
     ),
     queryAll<{
       id: number;

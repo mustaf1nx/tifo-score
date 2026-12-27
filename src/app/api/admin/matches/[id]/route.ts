@@ -1,7 +1,8 @@
+import {canManage} from "@/lib/clubAccess";
 import { invalidMapLink, validMapLink } from "@/lib/venue";
 import { NextResponse } from "next/server";
 import { query, queryOne } from "@/lib/db";
-import { isAdminAuthenticated } from "@/lib/auth";
+
 import { syncMvp } from "@/lib/mvpSync";
 import { settleMatchScore } from "@/lib/scoring";
 
@@ -9,7 +10,7 @@ export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  if (!(await isAdminAuthenticated())) {
+  if (!(await canManage("match",Number((await context.params).id)))) {
     return NextResponse.json({ error: "Нет прав администратора" }, { status: 403 });
   }
 
@@ -114,7 +115,7 @@ export async function DELETE(
   _request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  if (!(await isAdminAuthenticated())) {
+  if (!(await canManage("match",Number((await context.params).id)))) {
     return NextResponse.json({ error: "Нет прав администратора" }, { status: 403 });
   }
   const { id } = await context.params;

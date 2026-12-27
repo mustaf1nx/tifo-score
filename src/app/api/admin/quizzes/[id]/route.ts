@@ -1,12 +1,13 @@
+import {canManage} from "@/lib/clubAccess";
 import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
-import { isAdminAuthenticated } from "@/lib/auth";
+
 
 export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  if (!(await isAdminAuthenticated())) {
+  if (!(await canManage("quiz",Number((await context.params).id)))) {
     return NextResponse.json({ error: "Нет прав администратора" }, { status: 403 });
   }
   const { id } = await context.params;
@@ -25,7 +26,7 @@ export async function DELETE(
   _request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  if (!(await isAdminAuthenticated())) {
+  if (!(await canManage("quiz",Number((await context.params).id)))) {
     return NextResponse.json({ error: "Нет прав администратора" }, { status: 403 });
   }
   const { id } = await context.params;

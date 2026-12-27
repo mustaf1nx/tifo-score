@@ -350,9 +350,12 @@ async function initSchemaAndSeed(pool: Pool): Promise<void> {
         last_login_at TIMESTAMPTZ
       );
 
-      -- Ensure existing admin_users CHECK constraint allows 'partner' role
+      ALTER TABLE admin_users ADD COLUMN IF NOT EXISTS club_id INTEGER REFERENCES clubs(id) ON DELETE CASCADE;
       ALTER TABLE admin_users DROP CONSTRAINT IF EXISTS admin_users_role_check;
-      ALTER TABLE admin_users ADD CONSTRAINT admin_users_role_check CHECK (role IN ('owner', 'scanner', 'partner'));
+      ALTER TABLE admin_users ADD CONSTRAINT admin_users_role_check CHECK (
+        (role IN ('owner', 'scanner', 'partner') AND club_id IS NULL) OR
+        (role='club' AND club_id IS NOT NULL)
+      );
 
       -- Stage 3: RSVP, MOTM, Referrals, Partner Redemptions
       ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_code TEXT UNIQUE;

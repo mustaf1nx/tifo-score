@@ -1,10 +1,13 @@
+import {getCurrentAdmin} from "@/lib/auth";
+import {canManage} from "@/lib/clubAccess";
 import { NextResponse } from "next/server";
 import { query, runInTransaction } from "@/lib/db";
 import { syncMvp } from "@/lib/mvpSync";
-import { isAdminAuthenticated } from "@/lib/auth";
+
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
-  if (!(await isAdminAuthenticated())) {
+  const admin=await getCurrentAdmin();
+  if (!admin || !(await canManage("match",Number((await context.params).id),admin))) {
     return NextResponse.json({ error: "Только для владельца" }, { status: 403 });
   }
 
@@ -19,7 +22,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     ? [...new Set<string>(body.candidates.map((x: unknown) => String(x).trim()).filter(Boolean))]
     : [];
   const isOpen = body.isOpen !== false;
-  const pointsReward = Math.max(0, Number(body.pointsReward ?? 2));
+  const pointsReward = admin.role==="club" ? 2 : Math.max(0, Number(body.pointsReward ?? 2));
 
   if (candidates.length > 30 || candidates.some((c) => c.length > 120))
     return NextResponse.json({ error: "До 30 игроков, каждое имя до 120 символов" }, { status: 400 });
@@ -47,7 +50,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 }
 
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
-  if (!(await isAdminAuthenticated())) {
+  if (!(await canManage("match",Number((await context.params).id)))) {
     return NextResponse.json({ error: "Только для владельца" }, { status: 403 });
   }
   const { id } = await context.params;

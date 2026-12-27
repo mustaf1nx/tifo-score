@@ -1,12 +1,13 @@
+import {canManage} from "@/lib/clubAccess";
 import { NextResponse } from "next/server";
 import { runInTransaction } from "@/lib/db";
-import { isAdminAuthenticated } from "@/lib/auth";
+
 
 export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  if (!(await isAdminAuthenticated())) {
+  if (!(await canManage("checkin",Number((await context.params).id)))) {
     return NextResponse.json({ error: "Нет прав администратора" }, { status: 403 });
   }
 

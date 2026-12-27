@@ -16,7 +16,7 @@ export async function GET() {
     created_at: string | Date;
     last_login_at: string | Date | null;
   }>(
-    `SELECT id, username, display_name, role, is_active, created_at, last_login_at
+    `SELECT id, username, display_name, role, club_id, is_active, created_at, last_login_at
      FROM admin_users
      ORDER BY CASE WHEN role = 'owner' THEN 0 ELSE 1 END, id ASC`
   );
@@ -38,13 +38,18 @@ export async function POST(request: Request) {
   const username = String(body.username ?? "").trim().toLowerCase().replace(/[^a-z0-9._-]/g, "");
   const displayName = String(body.displayName ?? username).trim().slice(0, 60);
   const password = String(body.password ?? "");
-  const role =
+  const role = body.role === "club" ? "club" :
     body.role === "owner"
       ? "owner"
       : body.role === "partner"
       ? "partner"
       : "scanner";
 
+  const clubId = role === "club" ? Number(body.clubId) : null;
+  if (role === "club" && (!clubId || !Number.isSafeInteger(clubId) || clubId < 1 || clubId > 2147483647 ||
+    !(await queryOne("SELECT id FROM clubs WHERE id=$1",[clubId])))) {
+    return NextResponse.json({error:"Выберите сообщество"},{status:400});
+  }
   if (username.length < 3 || username.length > 32) {
     return NextResponse.json(
       { error: "Логин должен быть от 3 до 32 символов (латиница, цифры, ., _, -)" },
@@ -69,10 +74,10 @@ export async function POST(request: Request) {
 
   const passwordHash = await hashPassword(password);
   const created = await queryOne<{ id: number }>(
-    `INSERT INTO admin_users (username, display_name, password_hash, role, is_active)
-     VALUES ($1, $2, $3, $4, TRUE)
+    `INSERT INTO admin_users (username, display_name, password_hash, role, is_active, club_id)
+     VALUES ($1, $2, $3, $4, TRUE, $5)
      RETURNING id`,
-    [username, displayName, passwordHash, role]
+    [username, displayName, passwordHash, role, clubId]
   );
 
   return NextResponse.json({ ok: true, id: created!.id }, { status: 201 });
