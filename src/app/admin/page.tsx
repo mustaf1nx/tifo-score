@@ -1,6 +1,7 @@
 "use client";
 
 import { achievementDefaults, computeAchievements } from "@/lib/achievements";
+import { MatchGuests } from "@/components/MatchGuests";
 import { matchTheme } from "@/lib/clubTheme";
 import { RewardImageControl } from "@/components/RewardImageControl";
 import { useCallback, useEffect, useState } from "react";
@@ -1062,6 +1063,7 @@ export default function AdminPage() {
                   <span><b>{activeMatch.checkin_count}</b>На входе</span>
                   {isOwner && <span><b>{activeMatch.prediction_count}</b>Прогнозы</span>}
                 </div>}
+                {isOwner && activeMatch && <MatchGuests key={activeMatch.id} match={activeMatch} />}
               </section>
             )}
 
@@ -1401,6 +1403,7 @@ export default function AdminPage() {
                     </div>
                   </div>
 
+                  {isOwner && <MatchGuests match={m} />}
                   {isOwner && (
                     <details className="match-forecasts rounded-2xl border border-white/10 bg-black/20">
                       <summary className="cursor-pointer p-3 text-sm font-bold text-orange-400">
