@@ -74,6 +74,7 @@ export async function GET() {
     away_team: string;
     tournament: string;
     location: string;
+    map_url: string | null;
     kickoff_at: string | Date;
     status: string;
     predictions_locked: boolean;
@@ -178,6 +179,7 @@ export async function GET() {
       awayTeam: m.away_team,
       tournament: m.tournament,
       location: m.location,
+      mapUrl: m.map_url,
       kickoffAt: new Date(m.kickoff_at).toISOString(),
       status: m.status,
       isClubViewing: Boolean(m.is_club_viewing),

@@ -101,6 +101,8 @@ async function initSchemaAndSeed(pool: Pool): Promise<void> {
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
 
+      ALTER TABLE matches ADD COLUMN IF NOT EXISTS map_url TEXT;
+
       CREATE TABLE IF NOT EXISTS predictions (
         id SERIAL PRIMARY KEY,
         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
