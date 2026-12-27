@@ -190,9 +190,9 @@ export function MatchPredictionCard({
       const res = await fetch(`/api/matches/${match.id}/motm`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ playerIndex }),
+        body: JSON.stringify({ playerIndex, playerName: match.motmPoll?.candidates[playerIndex] }),
       });
-      if (res.ok) await onSaved();
+      if (res.ok || res.status === 400) await onSaved();
     } finally {
       setMotmBusy(false);
     }
@@ -293,19 +293,19 @@ export function MatchPredictionCard({
 
         {/* MOTM Voting */}
         {match.motmPoll?.votingStarted && (
-          <div className="rounded-2xl border border-amber-400/20 bg-[#0d1016] p-3.5 space-y-2.5">
-            <div className="flex items-center justify-between text-xs">
+          <details className="rounded-2xl border border-amber-400/20 bg-[#0d1016] p-3.5 space-y-2.5">
+            <summary className="flex cursor-pointer items-center justify-between text-sm">
               <span className="font-extrabold text-amber-300">
-                Игрок матча
+                ▸ Игрок матча
               </span>
               <span className="text-[11px] text-zinc-400">
                 {match.motmPoll.myVote !== null
                   ? `Голосов: ${match.motmPoll.totalVotes}`
                   : match.motmPoll.pointsReward > 0
-                  ? `+${match.motmPoll.pointsReward} б. за голос`
+                  ? `+${match.motmPoll.pointsReward} за голос`
                   : "Голосование"}
               </span>
-            </div>
+            </summary>
 
             <div className="space-y-1.5">
               {match.motmPoll.candidates.map((player, idx) => {
@@ -347,7 +347,7 @@ export function MatchPredictionCard({
                 );
               })}
             </div>
-          </div>
+          </details>
         )}
 
         {/* Prediction Section */}

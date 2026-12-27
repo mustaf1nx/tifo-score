@@ -4,13 +4,14 @@ export type Player = {
   number: number | null;
   grid: string | null;
   rating: string | null;
+  played?: boolean;
 };
 export type Side = {
   formation: string;
   starters: Player[];
   bench: Player[];
 };
-export type Lineups = { teams: Side[]; final: boolean };
+export type Lineups = { teams: Side[]; final: boolean; complete?: boolean };
 export type FixtureKey = { home: string; away: string; competition: string; kickoff: string };
 export function lookup(m: FixtureKey) {
   const dt = new Date(m.kickoff);

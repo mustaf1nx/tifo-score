@@ -126,6 +126,7 @@ export async function GET() {
     id: number;
     match_id: number;
     candidates_json: string[];
+    lineup_ready:boolean;
     is_open: boolean;
     points_reward: number;
   }>(`SELECT * FROM motm_polls`);
@@ -158,7 +159,7 @@ export async function GET() {
       for (const v of pVotes) {
         if (v.player_index >= 0 && v.player_index < counts.length) counts[v.player_index]++;
       }
-      const votingStarted = m.status === "finished";
+      const votingStarted = m.status === "finished" && poll.lineup_ready;
       motmPoll = {
         id: poll.id,
         candidates: poll.candidates_json,

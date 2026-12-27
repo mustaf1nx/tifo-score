@@ -25,6 +25,7 @@ export async function POST(
       const pollRes = await client.query<{
         id: number;
         candidates_json: string[];
+        lineup_ready:boolean;
         is_open: boolean;
         points_reward: number;
         club_id: number;
@@ -41,9 +42,9 @@ export async function POST(
       );
       const poll = pollRes.rows[0];
       if (!poll) throw new Error("NOT_FOUND");
-      if (poll.match_status !== "finished") throw new Error("NOT_STARTED");
+      if (!poll.lineup_ready || poll.match_status !== "finished") throw new Error("NOT_STARTED");
       if (!poll.is_open) throw new Error("CLOSED");
-      if (playerIndex >= poll.candidates_json.length) throw new Error("INVALID_PLAYER");
+      if ((body.playerName!==undefined && body.playerName!==poll.candidates_json[playerIndex]) || playerIndex >= poll.candidates_json.length) throw new Error("INVALID_PLAYER");
 
       const ex = await client.query(
         `SELECT id FROM motm_votes WHERE poll_id = $1 AND user_id = $2`,

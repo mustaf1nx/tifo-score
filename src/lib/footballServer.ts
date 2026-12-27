@@ -8,6 +8,7 @@ type Fixture = {
 };
 type Member = { player: Omit<Player, "rating"> };
 type Detail = Fixture & {
+  events?: { type: string; team: Team; player: { id: number }; assist?: { id: number | null } }[];
   lineups: { team: Team; formation: string; startXI: Member[]; substitutes: Member[] }[];
   players: {
     team: Team;
@@ -77,7 +78,7 @@ const aliases: Record<string, string> = {
   гранада: "Granada",
   эльче: "Elche",
 };
-function team(s: string) {
+export function team(s: string) {
   const key = s.trim().toLowerCase().replace(/[- ]+/g, " ");
   return (Object.hasOwn(aliases, key) ? aliases[key] : key)
     .normalize("NFD")
@@ -94,13 +95,15 @@ async function cached<R, T>(
   convert: (rows: R[]) => T | null,
   ttl: (data: T) => number | null,
   allowFetch = true,
+  refreshAfter?: Date,
+  missingRetry = 15,
 ): Promise<T | null> {
   return runInTransaction(async (client) => {
     await client.query("SELECT pg_advisory_xact_lock(41922,hashtext($1))", [key]);
     const saved = (
       await client.query<Cache<T>>(
-        "SELECT payload,retry_at IS NULL OR retry_at>NOW() AS fresh FROM football_cache WHERE cache_key=$1",
-        [key],
+        "SELECT payload,(fetched_at IS NOT NULL OR cache_key NOT LIKE 'lineups:%') AND (retry_at IS NULL OR retry_at>NOW()) AND ($2::timestamptz IS NULL OR fetched_at >= $2 OR payload->>\'final\' = \'true\') AS fresh FROM football_cache WHERE cache_key=$1",
+        [key, refreshAfter ?? null],
       )
     ).rows[0];
     if (saved?.fresh || !allowFetch) return saved?.payload ?? null;
@@ -119,7 +122,7 @@ async function cached<R, T>(
         const data = await res.json();
         if (!Object.keys(data.errors ?? {}).length && Array.isArray(data.response)) {
           payload = convert(data.response);
-          retry = payload ? ttl(payload) : 15;
+          retry = payload ? ttl(payload) : missingRetry;
         } else if (data.errors?.plan) retry = 1440;
       }
     } catch {
@@ -127,9 +130,9 @@ async function cached<R, T>(
     }
     const result = payload ?? saved?.payload ?? null;
     await client.query(
-      `INSERT INTO football_cache(cache_key,payload,retry_at)
-    VALUES ($1,$2,CASE WHEN $3::int IS NOT NULL THEN NOW()+$3::int * interval '1 minute' END)
-    ON CONFLICT(cache_key) DO UPDATE SET payload=EXCLUDED.payload,retry_at=EXCLUDED.retry_at`,
+      `INSERT INTO football_cache(cache_key,payload,fetched_at,retry_at)
+    VALUES ($1,$2,clock_timestamp(),CASE WHEN $3::int IS NOT NULL THEN NOW()+$3::int * interval '1 minute' END)
+    ON CONFLICT(cache_key) DO UPDATE SET payload=EXCLUDED.payload,fetched_at=EXCLUDED.fetched_at,retry_at=EXCLUDED.retry_at`,
       [key, result === null ? null : JSON.stringify(result), retry],
     );
     return result;
@@ -141,11 +144,13 @@ async function footballKey(client: PoolClient) {
     (await client.query("SELECT api_key FROM football_credentials WHERE singleton")).rows[0]?.api_key
   );
 }
-export async function getLineups(m: FixtureKey): Promise<Lineups | null> {
+export async function getLineups(m: FixtureKey, refreshAfter?: Date): Promise<Lineups | null> {
   const info = lookup(m);
   if (!info) return null;
   const { league, year, day, archive } = info;
-  const delta = Date.parse(m.kickoff) - Date.now();
+  const elapsed = (Date.now() - new Date(m.kickoff).getTime()) / 60000;
+  const retryIn = (times: number[]) =>
+    Math.max(1, Math.ceil((times.find((t) => t > elapsed) ?? elapsed + 60) - elapsed));
   const recent =
     Math.abs(Date.parse(day) - Date.parse(new Date().toISOString().slice(0, 10))) <= 86400000;
   const fixtures = await cached<Fixture & { league: { id: number } }, Entry[]>(
@@ -173,22 +178,41 @@ export async function getLineups(m: FixtureKey): Promise<Lineups | null> {
   );
   if (candidates?.length !== 1) return null;
   const id = candidates[0].id;
-  return cached<Detail, Lineups>(
+  const result = await cached<Detail, Lineups>(
     "lineups:" + id,
     "id=" + id,
     (rows) => {
       const f = rows[0];
       if (!f || f.fixture.id !== id) return null;
       const teams = [];
+      let complete = true;
       for (const side of [f.teams.home, f.teams.away]) {
         const lineup = f.lineups?.find((t) => t.team.id === side.id);
         if (lineup?.startXI?.length !== 11) return null;
         const stats = f.players?.find((t) => t.team.id === side.id)?.players;
+        const subs = new Set(
+          (f.events ?? [])
+            .filter((e) => e.type === "subst" && e.team.id === side.id)
+            .flatMap((e) => [e.player?.id, e.assist?.id])
+            .filter((id) => id != null),
+        );
+        const starters = new Set(lineup.startXI.map(({ player }) => player.id));
+        if (
+          !subs.size &&
+          !lineup.startXI.every(({ player }) =>
+            stats?.some(
+              (s) => s.player.id === player.id && (s.statistics?.[0]?.games?.minutes ?? 0) > 0,
+            ),
+          )
+        )
+          complete = false;
         const player = ({ player: p }: Member): Player => {
           const games = stats?.find((s) => s.player.id === p.id)?.statistics?.[0]?.games;
-          const rating = games?.minutes === null ? null : games?.rating;
+          const played = starters.has(p.id) || subs.has(p.id) || (games?.minutes ?? 0) > 0;
+          const rating = played ? games?.rating : null;
           return {
             id: p.id,
+            played,
             name: p.name,
             number: p.number,
             grid: p.grid,
@@ -201,8 +225,13 @@ export async function getLineups(m: FixtureKey): Promise<Lineups | null> {
           bench: (lineup.substitutes ?? []).map(player),
         });
       }
-      return { teams, final: ["FT", "AET", "PEN"].includes(f.fixture.status.short) };
+      return { teams, complete, final: ["FT", "AET", "PEN"].includes(f.fixture.status.short) };
     },
-    (data) => (data.final ? null : Math.max(15, Math.ceil(delta / 60000) + 115)),
+    (data) =>
+      data.final && data.complete ? null : retryIn([-5, 1, 100, 105, 110, 115, 120, 130, 145, 160, 180]),
+    true,
+    refreshAfter,
+    retryIn([-60, -40, -30, -20, -10, 1, 15, 45, 90, 100, 105, 110, 115, 120, 140, 180]),
   );
+  return result;
 }

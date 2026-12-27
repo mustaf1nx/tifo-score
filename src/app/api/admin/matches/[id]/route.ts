@@ -2,6 +2,7 @@ import { invalidMapLink, validMapLink } from "@/lib/venue";
 import { NextResponse } from "next/server";
 import { query, queryOne } from "@/lib/db";
 import { isAdminAuthenticated } from "@/lib/auth";
+import { syncMvp } from "@/lib/mvpSync";
 import { settleMatchScore } from "@/lib/scoring";
 
 export async function PATCH(
@@ -39,6 +40,7 @@ export async function PATCH(
 
     try {
       const summary = await settleMatchScore(matchId, homeScore, awayScore, "admin");
+      await syncMvp(matchId).catch(() => console.warn("MVP refresh deferred", matchId));
       return NextResponse.json({ ok: true, summary });
     } catch (err) {
       return NextResponse.json(
@@ -104,6 +106,7 @@ export async function PATCH(
     await query(`UPDATE matches SET map_url = $1 WHERE id = $2`, [mapUrl || null, matchId]);
   }
 
+  if (body.status === "finished") await syncMvp(matchId, false, new Date()).catch(() => console.warn("MVP refresh deferred", matchId));
   return NextResponse.json({ ok: true });
 }
 
