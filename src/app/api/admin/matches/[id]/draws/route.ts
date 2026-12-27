@@ -1,0 +1,76 @@
+import { randomInt } from "node:crypto";
+import { isAdminAuthenticated } from "@/lib/auth";
+import { queryAll, queryOne, runInTransaction } from "@/lib/db";
+
+type Context = { params: Promise<{ id: string }> };
+const eligible = `FROM checkins c JOIN users u ON u.id=c.user_id
+  WHERE c.match_id=$1 AND c.cancelled_at IS NULL AND NOT u.is_test`;
+const result = `SELECT d.id,d.prize,d.instructions,d.entrants,d.created_at,d.read_at,
+  u.full_name AS name,u.card_code AS card FROM match_draws d LEFT JOIN users u ON u.id=d.user_id`;
+const fail = (error: string, status: number) => Response.json({ error }, { status });
+const validId = (id: number) => Number.isInteger(id) && id > 0 && id <= 2147483647;
+
+export async function GET(_request: Request, { params }: Context) {
+  if (!(await isAdminAuthenticated())) return fail("Нет доступа", 403);
+  const id = Number((await params).id);
+  if (!validId(id)) return fail("Некорректный матч", 400);
+  const [count, draws] = await Promise.all([
+    queryOne<{ n: number }>(`SELECT COUNT(*)::int AS n ${eligible}`, [id]),
+    queryAll(result + " WHERE d.match_id=$1 ORDER BY d.id DESC", [id]),
+  ]);
+  return Response.json(
+    { count: count?.n ?? 0, draws },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
+}
+
+export async function POST(request: Request, { params }: Context) {
+  if (!(await isAdminAuthenticated())) return fail("Нет доступа", 403);
+  const id = Number((await params).id);
+  const body = await request.json().catch(() => null);
+  const prize = typeof body?.prize === "string" ? body.prize.trim() : "";
+  const instructions = typeof body?.instructions === "string" ? body.instructions.trim() : "";
+  if (
+    !validId(id) ||
+    !prize ||
+    prize.length > 100 ||
+    instructions.length > 300 ||
+    !Number.isSafeInteger(body?.lastId) ||
+    !validId(body?.count)
+  )
+    return fail("Проверьте приз и список участников", 400);
+
+  return runInTransaction(async (client) => {
+    // Serialize draws for one match. Only the latest confirmed history can advance.
+    const match = (
+      await client.query(
+        `SELECT m.home_team,m.away_team,c.name FROM matches m
+    JOIN clubs c ON c.id=m.club_id WHERE m.id=$1 FOR UPDATE OF m`,
+        [id],
+      )
+    ).rows[0];
+    if (!match) return fail("Матч не найден", 404);
+    const last = (
+      await client.query("SELECT id FROM match_draws WHERE match_id=$1 ORDER BY id DESC LIMIT 1", [id])
+    ).rows[0];
+    if ((last?.id ?? 0) !== body.lastId) return fail("Розыгрыш уже состоялся. Проверьте историю.", 409);
+    // Active check-ins have a unique index on (user_id, match_id).
+    const people = (
+      await client.query("SELECT c.user_id " + eligible + " ORDER BY c.user_id FOR SHARE OF c,u", [id])
+    ).rows;
+    if (!people.length || body.count !== people.length)
+      return fail("Число участников изменилось. Проверьте список и подтвердите заново.", 409);
+    const winner = people[randomInt(people.length)].user_id;
+    const label = match.name + " · " + match.home_team + " — " + match.away_team;
+    const draw = (
+      await client.query(
+        `INSERT INTO match_draws(match_id,event_label,user_id,prize,instructions,entrants)
+    VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+        [id, label, winner, prize, instructions, people.length],
+      )
+    ).rows[0];
+    return Response.json((await client.query(result + " WHERE d.id=$1", [draw.id])).rows[0], {
+      status: 201,
+    });
+  });
+}
