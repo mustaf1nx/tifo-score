@@ -26,12 +26,14 @@ const time = new Intl.DateTimeFormat("ru-RU", {
 
 export function MatchDraw({
   match,
+  expanded = false,
 }: {
-  match: { id: number; home_team: string; away_team: string; checkin_count: number };
+  expanded?: boolean;
+  match: { id: number; home_team: string; away_team: string; checkin_count: number; prediction_count: number };
 }) {
   const screen = useDrawScreen();
   const [lastShow, setLastShow] = useState<Presentation | null>(null);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(expanded);
   const [history, setHistory] = useState<History | null>(null);
   const [prize, setPrize] = useState("");
   const [instructions, setInstructions] = useState("");
@@ -55,7 +57,7 @@ export function MatchDraw({
   }, [url]);
   useEffect(() => {
     if (open) void refresh();
-  }, [open, refresh, match.checkin_count]);
+  }, [open, refresh, match.checkin_count, match.prediction_count]);
   const intro = { match: match.home_team + " — " + match.away_team, prize: prize.trim() };
   async function draw() {
     if (screen.playing || busy || !history?.count || !prize.trim()) return;
@@ -118,6 +120,7 @@ export function MatchDraw({
   return (
     <details
       className="match-draw rounded-2xl border border-amber-400/25 bg-amber-400/5"
+      open={open}
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
       <summary className="cursor-pointer p-3 text-sm font-bold text-amber-300">Розыгрыш призов</summary>
@@ -136,8 +139,7 @@ export function MatchDraw({
             </button>
           </div>
           <p className="text-xs leading-relaxed text-zinc-300">
-            Участвуют все с действующей отметкой на входе, кроме тестовых аккаунтов. Один человек — один
-            шанс в каждом розыгрыше.
+            Нужны отметка по QR и сохранённый прогноз на этот же матч. Подходит любой счёт, угадывать не обязательно. Тестовые аккаунты исключены.
           </p>
           <label className="block font-semibold">
             Приз
@@ -223,7 +225,7 @@ export function MatchDraw({
             {busy ? "Подождите…" : screen.connected ? "Начать розыгрыш на экране" : "Выбрать победителя"}
           </button>
           {history?.count === 0 && (
-            <p className="text-xs text-amber-200">Дождитесь первой отметки на входе.</p>
+            <p className="text-xs text-amber-200">Пока никто не выполнил оба условия.</p>
           )}
           {!!history?.draws.length && <b className="block">История розыгрышей</b>}
           <div aria-live="polite" className="space-y-2">
