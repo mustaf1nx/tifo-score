@@ -311,6 +311,9 @@ async function initSchemaAndSeed(pool: Pool): Promise<void> {
 
       ALTER TABLE gifts ADD COLUMN IF NOT EXISTS stock_qty INTEGER;
       ALTER TABLE gifts ADD COLUMN IF NOT EXISTS edit_version INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE gift_redemptions ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMPTZ;
+      ALTER TABLE gift_redemptions ADD COLUMN IF NOT EXISTS cancelled_by TEXT;
+      CREATE INDEX IF NOT EXISTS gift_history_order ON gift_redemptions(gift_id,requested_at DESC,id DESC);
       ALTER TABLE gift_redemptions ADD COLUMN IF NOT EXISTS charged_coins INTEGER CHECK (charged_coins >= 0);
       ALTER TABLE gift_redemptions ADD COLUMN IF NOT EXISTS stock_reserved BOOLEAN;
       ALTER TABLE point_ledger ADD COLUMN IF NOT EXISTS redemption_id INTEGER REFERENCES gift_redemptions(id) ON DELETE SET NULL;

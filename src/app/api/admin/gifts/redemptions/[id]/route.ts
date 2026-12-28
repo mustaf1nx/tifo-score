@@ -49,9 +49,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           "INSERT INTO point_ledger(user_id,type,points,redemption_id,note,created_by) VALUES ($1,'gift_refund',$2,$3,$4,$5)",
           [r.user_id, r.charged_coins, r.id, "Возврат · " + gift.title, admin.username],
         );
-      await client.query("UPDATE gift_redemptions SET status='cancelled', note=$1 WHERE id=$2", [
+      await client.query("UPDATE gift_redemptions SET status='cancelled', cancelled_at=NOW(), cancelled_by=$3, note=$1 WHERE id=$2", [
         note || "Отменено администратором",
         r.id,
+        admin.username,
       ]);
     }
     return NextResponse.json({ ok: true, status });
