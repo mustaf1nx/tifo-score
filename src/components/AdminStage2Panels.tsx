@@ -1,5 +1,6 @@
 "use client";
 
+import GiftEditor from "./GiftEditor";
 import { Coins } from "@/components/FanUI";
 import { calendarTeam, teams } from "@/lib/calendar";
 import { RewardImageControl } from "@/components/RewardImageControl";
@@ -14,7 +15,8 @@ export interface AdminGift {
   points_required: number;
   image_emoji: string;
   requires_vip: boolean;
-  stock_qty?: number | null;
+  stock_qty: number | null;
+  edit_version: number;
 }
 
 export interface AdminClub {
@@ -184,7 +186,7 @@ export function AdminRewardsPanel({
   }
 
   async function handleDeleteGift(id: number) {
-    if (!window.confirm("Удалить этот подарок из лестницы?")) return;
+    if (!window.confirm("Удалить этот подарок?")) return;
     const res=await fetch(`/api/admin/gifts/${id}`, { method: "DELETE" });
     if(!res.ok)window.alert((await res.json()).error);
     await onReload();
@@ -309,12 +311,13 @@ export function AdminRewardsPanel({
                 url={images["gift-" + g.id]}
                 onSaved={reload}
               />
+              <GiftEditor gift={g} onReload={onReload} />
             </div>
           ))}
         </div>
 
         <form onSubmit={handleAddGift} className="rounded-2xl bg-[#0b0d12] p-3.5 space-y-2.5">
-          <div className="text-xs font-bold text-zinc-300">+ Добавить ступень подарка</div>
+          <div className="text-xs font-bold text-zinc-300">+ Добавить подарок</div>
           <RewardImageControl
             kind="gift"
             name="Новая запись"
