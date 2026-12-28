@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { query, runInTransaction } from "@/lib/db";
+import { queryOne, runInTransaction } from "@/lib/db";
 import { isAdminAuthenticated } from "@/lib/auth";
 
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
@@ -11,6 +11,8 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   const giftId = Number(id);
   const body = await request.json().catch(() => ({}));
 
+  if (!Number.isSafeInteger(giftId) || giftId < 1 || giftId > 2147483647 || !body)
+    return NextResponse.json({ error: "Проверьте подарок" }, { status: 400 });
   if (body.action === "restoreLegacyStock") {
     if (!Number.isInteger(body.redemptionId) || !Number.isInteger(body.expectedStock))
       return new Response(null, { status: 400 });
@@ -31,33 +33,59 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       return NextResponse.json({ ok: true, stock: updated.rows[0].stock_qty });
     });
   }
-  const title = String(body.title ?? "")
-    .trim()
-    .slice(0, 120);
-  const description = String(body.description ?? "")
-    .trim()
-    .slice(0, 300);
-  const pointsRequired = Number(body.pointsRequired);
-  const emoji =
-    String(body.emoji ?? "🎁")
-      .trim()
-      .slice(0, 8) || "🎁";
-  const requiresVip = Boolean(body.requiresVip);
-  const stockQty =
-    body.stockQty === "" || body.stockQty === null || body.stockQty === undefined
-      ? null
-      : Math.max(0, Number(body.stockQty));
-
-  if (!title || !Number.isInteger(pointsRequired) || pointsRequired < 0) {
-    return NextResponse.json({ error: "Некорректные данные подарка" }, { status: 400 });
+  const invalid = (error: string) => NextResponse.json({ error }, { status: 400 });
+  const max = 2147483647;
+  const valid = (n: unknown): n is number =>
+    typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= max;
+  if (!valid(body.version)) return invalid("Обновите список подарков");
+  const conflict = () =>
+    NextResponse.json(
+      { error: "Карточка изменилась. Откройте её заново и проверьте данные." },
+      { status: 409 },
+    );
+  if (body.action === "restock" || body.action === "setLimit") {
+    if (!valid(body.quantity) || (body.action === "restock" && body.quantity === 0))
+      return invalid("Проверьте количество");
+    // Purchases and refunds change stock, but only owner edits advance edit_version.
+    const updated = await queryOne<{ stock_qty: number }>(
+      `
+      UPDATE gifts SET stock_qty=COALESCE(stock_qty,0)+$1,edit_version=edit_version+1
+      WHERE id=$2 AND edit_version=$3 AND (stock_qty IS NULL)=$4
+        AND COALESCE(stock_qty,0)<=2147483647-$1
+      RETURNING stock_qty`,
+      [body.quantity, giftId, body.version, body.action === "setLimit"],
+    );
+    if (!updated) return conflict();
+    return NextResponse.json({ ok: true, stock: updated.stock_qty });
   }
-
-  await query(
-    `UPDATE gifts
-     SET title = $1, description = $2, points_required = $3, image_emoji = $4, requires_vip = $5, stock_qty = $6
-     WHERE id = $7`,
-    [title, description, pointsRequired, emoji, requiresVip, stockQty, giftId],
+  if (
+    body.action !== "edit" ||
+    typeof body.title !== "string" ||
+    !body.title.trim() ||
+    body.title.trim().length > 120 ||
+    typeof body.description !== "string" ||
+    body.description.length > 300 ||
+    typeof body.emoji !== "string" ||
+    body.emoji.length > 16 ||
+    typeof body.requiresVip !== "boolean" ||
+    !valid(body.pointsRequired)
+  )
+    return invalid("Проверьте название, описание и цену в Tifo Coins");
+  const updated = await queryOne(
+    `
+    UPDATE gifts SET title=$1,description=$2,points_required=$3,image_emoji=$4,requires_vip=$5,edit_version=edit_version+1
+    WHERE id=$6 AND edit_version=$7 RETURNING id`,
+    [
+      body.title.trim(),
+      body.description.trim(),
+      body.pointsRequired,
+      body.emoji.trim() || "🎁",
+      body.requiresVip,
+      giftId,
+      body.version,
+    ],
   );
+  if (!updated) return conflict();
   return NextResponse.json({ ok: true });
 }
 
