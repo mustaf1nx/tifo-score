@@ -1,5 +1,6 @@
 "use client";
 
+import GiftHistory from "./GiftHistory";
 import GiftEditor from "./GiftEditor";
 import { Coins } from "@/components/FanUI";
 import { calendarTeam, teams } from "@/lib/calendar";
@@ -312,6 +313,7 @@ export function AdminRewardsPanel({
                 onSaved={reload}
               />
               <GiftEditor gift={g} onReload={onReload} />
+              <GiftHistory gift={g}/>
             </div>
           ))}
         </div>
