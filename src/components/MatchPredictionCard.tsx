@@ -483,10 +483,10 @@ export function MatchPredictionCard({
                 }`}
               >
                 {(match.predictionPoints ?? 0) >= pointsExact
-                  ? `Точный счёт · +${match.predictionPoints} мон.`
+                  ? `Точный счёт · +${match.predictionPoints} Tifo Coins`
                   : (match.predictionPoints ?? 0) > 0
-                  ? `✓ Угадан исход · +${match.predictionPoints} мон.`
-                  : "Прогноз не совпал (0 б.)"}
+                  ? `✓ Угадан исход · +${match.predictionPoints} Tifo Coins`
+                  : "Прогноз не совпал (0 Tifo Coins)"}
               </div>
             )}
           </div>

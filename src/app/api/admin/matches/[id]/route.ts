@@ -45,7 +45,7 @@ export async function PATCH(
       return NextResponse.json({ ok: true, summary });
     } catch (err) {
       return NextResponse.json(
-        { error: err instanceof Error ? err.message : "Ошибка расчёта баллов" },
+        { error: err instanceof Error ? err.message : "Ошибка расчёта Tifo Coins" },
         { status: 400 }
       );
     }

@@ -704,3 +704,5 @@
 @keyframes award-glow {0%,100%{opacity:0}30%,80%{opacity:1}}
 
 .unlock-open>.credit-icon {display:grid;place-items:center;flex:none;width:48px;height:48px;color:#ffcd75;background:linear-gradient(140deg,#ffad3538,#ff6b1814);border:1px solid #ffae5055;border-radius:16px}
+
+.ts-panel .match-action .ts-coins {color:inherit; vertical-align:middle;}

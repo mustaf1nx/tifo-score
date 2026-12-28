@@ -9,7 +9,7 @@ export function Coins({ amount, plus = false }: { amount: number; plus?: boolean
       <span className="coin" aria-hidden />
       {plus && amount > 0 ? "+" : ""}
       {amount}
-      <span className="sr-only"> монет</span>
+      <span className="sr-only"> Tifo Coins</span>
     </span>
   );
 }

@@ -91,21 +91,23 @@ export default function RewardsPage() {
 
   const vipActive = data.user.vipStatus === "active";
 
-  async function handleClaimGift(giftId: number) {
+  async function handleClaimGift(giftId: number, expectedPrice:number) {
     setMsg(null);
     setClaimingId(giftId);
     try {
-      const res = await fetch(`/api/gifts/${giftId}/claim`, { method: "POST" });
+      const res = await fetch(`/api/gifts/${giftId}/claim`, { method: "POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({expectedPrice}) });
       const json = await res.json();
       if (!res.ok) {
+        if(json.code==="OUT_OF_STOCK")setGifts(old=>old.map(g=>g.id===giftId?{...g,outOfStock:true,canClaim:false}:g));
+        if(res.status===409 || res.status===400)await Promise.allSettled([loadRewards(), refresh()]);
         setMsg({ type: "err", text: json.error || "Не удалось запросить подарок" });
         return;
       }
       setMsg({
         type: "ok",
-        text: "Заявка на подарок отправлена! Покажите карту администратору на следующем просмотре.",
+        text: (json.chargedCoins ? "Списано "+json.chargedCoins+" Tifo Coins. " : "")+"Покажите карту администратору на просмотре.",
       });
-      await loadRewards();
+      await Promise.allSettled([loadRewards(),refresh()]);
     } catch {
       setMsg({ type: "err", text: "Проверьте соединение и обновите страницу" });
     } finally {
@@ -142,9 +144,9 @@ export default function RewardsPage() {
                 : requested
                   ? "Заявка принята"
                   : g.outOfStock
-                    ? "Нет в наличии"
+                    ? (/сертификат/i.test(g.title)?"Сертификаты закончились":"Подарки закончились")
                     : !g.reachedPoints
-                      ? "Ещё " + Number((g.pointsRequired - data.balance).toFixed(2)) + " мон."
+                      ? "Ещё " + Number((g.pointsRequired - data.balance).toFixed(2)) + " Tifo Coins"
                       : needsVip
                         ? "Только VIP"
                         : g.canClaim
@@ -187,6 +189,7 @@ export default function RewardsPage() {
                     onClick={() => {
                       setMsg(null);
                       setGiftId(g.id);
+                      void loadRewards().catch(()=>{});
                     }}
                   >
                     {art}
@@ -203,11 +206,11 @@ export default function RewardsPage() {
                       {art}
                       <div className="flex justify-between items-center gap-2">
                         <Coins amount={g.pointsRequired} />
-                        <b>{state}</b>
+                        <b role="status" className="text-right">{state}</b>
                       </div>
-                      {!g.reachedPoints && <Progress value={data.balance} total={g.pointsRequired} />}
+                      {!g.outOfStock && !g.redemption && !g.reachedPoints && <Progress value={data.balance} total={g.pointsRequired} />}
                       {g.description && <p>{g.description}</p>}
-                      {msg && <p role="status">{msg.text}</p>}
+                      {msg && msg.text!==state && <p role="status">{msg.text}</p>}
                       {!msg && requested && <p>Покажите карту администратору на просмотре.</p>}
                       {needsVip && !g.redemption && !g.outOfStock && (
                         <Link href="/vip" className="match-action">
@@ -218,9 +221,9 @@ export default function RewardsPage() {
                         <button
                           className="match-action"
                           disabled={claimingId !== null}
-                          onClick={() => handleClaimGift(g.id)}
+                          onClick={() => handleClaimGift(g.id,g.pointsRequired)}
                         >
-                          {claimingId ? "Отправляем…" : "Запросить подарок"}
+                          {claimingId ? "Отправляем…" : g.pointsRequired ? <>Обменять за <Coins amount={g.pointsRequired}/></> : "Получить бесплатно"}
                         </button>
                       )}
                     </Panel>

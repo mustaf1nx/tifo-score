@@ -35,6 +35,8 @@ const TYPE_LABELS: Record<string, string> = {
   prediction_exact: "Точный счёт",
   prediction_outcome: "Угаданный исход",
   achievement: "Достижение 🏆",
+  gift_purchase:"Обмен на подарок",
+  gift_refund:"Возврат Tifo Coins",
   manual_adjustment: "Корректировка",
   quiz: "Квиз / опрос",
   birthday: "День рождения 🎂",
@@ -201,7 +203,7 @@ export default function ProfilePage() {
       });
       const json = await res.json();
       if (res.ok) {
-        setBirthSaved(`С днём рождения! Начислено +${json.pointsAwarded} б. 🎂`);
+        setBirthSaved(`С днём рождения! Начислено +${json.pointsAwarded} Tifo Coins 🎂`);
         await refresh();
       } else {
         setBirthSaved(json.error || "Ошибка");
@@ -266,7 +268,7 @@ export default function ProfilePage() {
       ctx.fillStyle = "#fcd34d";
       ctx.font = "900 40px -apple-system, Segoe UI, sans-serif";
       ctx.textAlign = "right";
-      ctx.fillText(`${data.balance} б.`, 708, 130);
+      ctx.fillText(`${data.balance} Tifo Coins`, 708, 130);
       ctx.textAlign = "left";
 
       // White QR card
@@ -482,7 +484,7 @@ export default function ProfilePage() {
                                 : "text-red-400"
                           }`}
                         >
-                          {item.points > 0 ? `+${item.points}` : item.points}
+                          <Coins amount={item.points} plus/>
                         </div>
                       </div>
                     );
@@ -605,7 +607,7 @@ export default function ProfilePage() {
                       <h3 className="text-sm font-bold text-white">День рождения</h3>
                       <p className="mt-0.5 text-xs leading-relaxed text-zinc-400">
                         Укажите дату рождения — в день рождения (±3 дня) мы поздравим вас и подарим{" "}
-                        <b className="text-amber-300">+{data.birthday.bonusPoints} баллов</b>!
+                        <Coins amount={data.birthday.bonusPoints} plus/>!
                       </p>
                     </div>
                   </div>
@@ -617,7 +619,7 @@ export default function ProfilePage() {
                       onClick={handleClaimBirthday}
                       className="w-full rounded-xl bg-gradient-to-r from-pink-500 to-amber-500 py-3 text-xs font-black text-white shadow-lg transition active:scale-[0.98]"
                     >
-                      🎂 Забрать подарок на день рождения (+{data.birthday.bonusPoints} б.)
+                      🎂 Забрать подарок на день рождения <Coins amount={data.birthday.bonusPoints} plus/>
                     </button>
                   )}
 
@@ -660,7 +662,7 @@ export default function ProfilePage() {
                       <h3 className="text-sm font-bold text-white">Личная ссылка на ваш кабинет</h3>
                       <p className="mt-0.5 text-xs leading-relaxed text-zinc-400">
                         Откройте эту ссылку на другом телефоне — и сразу попадёте в свой кабинет с картой
-                        и баллами. Не делитесь ей с посторонними.
+                        и Tifo Coins. Не делитесь ей с посторонними.
                       </p>
                     </div>
                   </div>
