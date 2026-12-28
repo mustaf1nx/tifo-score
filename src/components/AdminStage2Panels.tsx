@@ -10,6 +10,7 @@ import { useState } from "react";
 import { Camera, Cake, CheckCircle2, Crown, Gift, HelpCircle, Plus, Tag, Trash2 } from "lucide-react";
 
 export interface AdminGift {
+  is_active: boolean;
   id: number;
   title: string;
   description: string;
@@ -186,6 +187,16 @@ export function AdminRewardsPanel({
     }
   }
 
+  async function changeVisibility(g: AdminGift) {
+    if (!window.confirm((g.is_active ? "Скрыть из каталога" : "Вернуть в каталог") + " «" + g.title + "»? История и остаток сохранятся.")) return;
+    const res = await fetch(`/api/admin/gifts/${g.id}`, {
+      method:"PATCH", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({action:"visibility",active:!g.is_active,version:g.edit_version})
+    });
+    if (!res.ok) window.alert((await res.json()).error);
+    await onReload();
+  }
+
   async function handleDeleteGift(id: number) {
     if (!window.confirm("Удалить этот подарок?")) return;
     const res=await fetch(`/api/admin/gifts/${id}`, { method: "DELETE" });
@@ -283,7 +294,7 @@ export function AdminRewardsPanel({
             <div key={g.id} className="reward-line">
               <div>
                 <div className="text-xs font-bold text-white">
-                  {g.image_emoji} {g.title} <Coins amount={g.points_required}/>
+                  {!g.is_active && <span className="text-amber-300">В архиве · </span>}{g.image_emoji} {g.title} <Coins amount={g.points_required}/>
                   {g.stock_qty !== null && g.stock_qty !== undefined && (
                     <span className="inline-flex whitespace-nowrap rounded bg-white/10 px-2 py-1 text-xs text-zinc-200">
                       {g.stock_qty===0?"Закончились":"Остаток · "+g.stock_qty}
@@ -296,6 +307,7 @@ export function AdminRewardsPanel({
                   )}
                 </div>
                 <div className="text-[11px] text-zinc-400">{g.description}</div>
+                <button type="button" className="py-2 text-xs font-bold text-orange-300" onClick={()=>changeVisibility(g)}>{g.is_active ? "В архив" : "Вернуть в каталог"}</button>
               </div>
               <button
                 type="button"
@@ -1251,7 +1263,8 @@ export function AdminClubsCard({
 
   async function handleDeleteClub(id: number, name: string) {
     if (!window.confirm(`Удалить сообщество «${name}» вместе с его матчами?`)) return;
-    await fetch(`/api/admin/clubs/${id}`, { method: "DELETE" });
+    const res = await fetch(`/api/admin/clubs/${id}`, { method: "DELETE" });
+    if (!res.ok) { onNotify("err", (await res.json()).error); return; }
     onNotify("ok", `Сообщество «${name}» удалено`);
     await onReload();
   }

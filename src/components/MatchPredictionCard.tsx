@@ -170,11 +170,12 @@ export function MatchPredictionCard({
 
   async function saveRsvp(going: boolean) {
     if (rsvpBusy) return;
+    if (going && !match.isClubMember && !window.confirm("Вступить в " + match.clubName + " и записаться на просмотр?")) return;
     setConfirmCancel(false);
     setRsvpBusy(true);
     setRsvpError(false);
     try {
-      const res = await fetch(`/api/matches/${match.id}/rsvp?going=${going}`, { method: "POST" });
+      const res = await fetch(`/api/matches/${match.id}/rsvp?going=${going}&join=${going && !match.isClubMember}`, { method: "POST" });
       if (res.ok) await onSaved();
       else setRsvpError(true);
     } catch {

@@ -13,6 +13,10 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
 
   if (!Number.isSafeInteger(giftId) || giftId < 1 || giftId > 2147483647 || !body)
     return NextResponse.json({ error: "Проверьте подарок" }, { status: 400 });
+  if (body.action === "visibility" && typeof body.active === "boolean") {
+    const saved = await queryOne("UPDATE gifts SET is_active=$1,edit_version=edit_version+1 WHERE id=$2 AND edit_version=$3 RETURNING id",[body.active,giftId,body.version]);
+    return saved ? NextResponse.json({ok:true}) : NextResponse.json({error:"Обновите список подарков"},{status:409});
+  }
   if (body.action === "restoreLegacyStock") {
     if (!Number.isInteger(body.redemptionId) || !Number.isInteger(body.expectedStock))
       return new Response(null, { status: 400 });
@@ -114,6 +118,8 @@ export async function DELETE(_request: Request, context: { params: Promise<{ id:
         { error: "Сначала выдайте или отмените заявки на этот подарок" },
         { status: 409 },
       );
+    const history = await client.query("SELECT 1 FROM gift_redemptions WHERE gift_id=$1 LIMIT 1",[giftId]);
+    if (history.rowCount) return NextResponse.json({error:"У подарка есть история. Чтобы остановить выдачу, перенесите его в архив."},{status:409});
     await client.query("DELETE FROM gifts WHERE id=$1", [giftId]);
     return NextResponse.json({ ok: true });
   });

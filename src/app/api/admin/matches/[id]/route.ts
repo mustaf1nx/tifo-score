@@ -1,7 +1,7 @@
 import {canManage} from "@/lib/clubAccess";
 import { invalidMapLink, validMapLink } from "@/lib/venue";
 import { NextResponse } from "next/server";
-import { query, queryOne } from "@/lib/db";
+import { query, queryOne, runInTransaction } from "@/lib/db";
 
 import { syncMvp } from "@/lib/mvpSync";
 import { settleMatchScore } from "@/lib/scoring";
@@ -123,6 +123,20 @@ export async function DELETE(
   if (!Number.isInteger(matchId) || matchId <= 0) {
     return NextResponse.json({ error: "Некорректный ID матча" }, { status: 400 });
   }
-  await query(`DELETE FROM matches WHERE id = $1`, [matchId]);
-  return NextResponse.json({ ok: true });
+  return runInTransaction(async client => {
+    const match = await client.query("SELECT status FROM matches WHERE id=$1 FOR UPDATE",[matchId]);
+    if (!match.rowCount) return NextResponse.json({error:"Матч не найден"},{status:404});
+    const history = await client.query(`
+      SELECT 1 FROM predictions WHERE match_id=$1
+      UNION ALL SELECT 1 FROM checkins WHERE match_id=$1
+      UNION ALL SELECT 1 FROM match_rsvps WHERE match_id=$1
+      UNION ALL SELECT 1 FROM match_draws WHERE match_id=$1
+      UNION ALL SELECT 1 FROM point_ledger WHERE match_id=$1
+      UNION ALL SELECT 1 FROM motm_votes v JOIN motm_polls p ON p.id=v.poll_id WHERE p.match_id=$1
+      LIMIT 1`,[matchId]);
+    if (history.rowCount || match.rows[0].status === "finished")
+      return NextResponse.json({error:"Завершённые матчи и матчи с активностью сохраняются в истории."},{status:409});
+    await client.query("DELETE FROM matches WHERE id=$1",[matchId]);
+    return NextResponse.json({ok:true});
+  });
 }

@@ -274,7 +274,7 @@ export default function AdminPage() {
     "scanner" | "draws" | "matches" | "clubs" | "users" | "rewards" | "quizzes" | "analytics" | "ledger" | "admins" | "settings"
   >("scanner");
   const [drawMatchId, setDrawMatchId] = useState<number | null>(null);
-  const [selectedMatchId, setSelectedMatchId] = useState<number>(1);
+  const [selectedMatchId, setSelectedMatchId] = useState<number>(0);
   const [scanBusy, setScanBusy] = useState(false);
   const [scanBanner, setScanBanner] = useState<ScanBanner | null>(null);
   const [userQuery, setUserQuery] = useState("");
@@ -366,10 +366,15 @@ export default function AdminPage() {
       if (res.ok) {
         const json = (await res.json()) as AdminOverview;
         setData(json);
+        setSelectedMatchId(prev => {
+          const now = Date.now();
+          const open = json.matches.filter(m => ["live","scheduled"].includes(m.status));
+          if (open.some(m => m.id === prev)) return prev;
+          const distance = (m: typeof open[number]) => Math.abs(Date.parse(m.kickoff_at) - now);
+          open.sort((a,b) => Number(b.status === "live") - Number(a.status === "live") || distance(a) - distance(b));
+          return open[0]?.id ?? json.matches[0]?.id ?? 0;
+        });
         if (json.matches.length > 0) {
-          setSelectedMatchId((prev) =>
-            json.matches.some((m) => m.id === prev) ? prev : json.matches[0].id
-          );
           setScoreInputs((prev) => {
             const next = { ...prev };
             for (const m of json.matches) {
@@ -485,6 +490,10 @@ export default function AdminPage() {
       await handlePartnerVerify(code, false);
       return;
     }
+    if (!activeMatch || activeMatch.status === "finished") {
+      notify("err", "Для отметки выберите незавершённый матч");
+      return;
+    }
     setScanBusy(true);
     try {
       const res = await fetch("/api/admin/scan", {
@@ -498,7 +507,7 @@ export default function AdminPage() {
         if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
         setScanBanner({
           status: "error",
-          title: "Карта не найдена",
+          title: res.status === 409 ? "Отметка закрыта" : "Карта не найдена",
           subtitle: json.error || `Код: ${code}`,
         });
         return;
@@ -542,34 +551,37 @@ export default function AdminPage() {
     if (!window.confirm("Отменить эту отметку и списать начисленные за неё Tifo Coins?")) {
       return;
     }
-    await fetch(`/api/admin/checkins/${checkinId}/cancel`, {
+    const res = await fetch(`/api/admin/checkins/${checkinId}/cancel`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ reason: "Отменено администратором" }),
     });
+    if (!res.ok) { notify("err", (await res.json()).error || "Операция отклонена"); return; }
     setScanBanner(null);
     await loadOverview();
   }
 
   async function handleVoidLedger(ledgerId: number) {
     if (!window.confirm("Отменить это начисление Tifo Coins?")) return;
-    await fetch(`/api/admin/ledger/${ledgerId}/void`, {
+    const res = await fetch(`/api/admin/ledger/${ledgerId}/void`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ reason: "Отменено в журнале администратором" }),
     });
+    if (!res.ok) { notify("err", (await res.json()).error || "Операция отклонена"); return; }
     await loadOverview();
   }
 
   async function handleDeleteUser(userId: number, fullName: string) {
     if (
       !window.confirm(
-        `Удалить участника «${fullName}» вместе с его прогнозами, отметками и Tifo Coins?`
+        `Удалить участника «${fullName}»? Аккаунты с историей защищены.`
       )
     ) {
       return;
     }
-    await fetch(`/api/admin/users/${userId}`, { method: "DELETE" });
+    const res = await fetch(`/api/admin/users/${userId}`, { method: "DELETE" });
+    if (!res.ok) { notify("err", (await res.json()).error || "Операция отклонена"); return; }
     await loadOverview();
   }
 
@@ -619,8 +631,9 @@ export default function AdminPage() {
   }
 
   async function handleDeleteMatch(matchId: number, label: string) {
-    if (!window.confirm(`Удалить матч «${label}» вместе с прогнозами и отметками?`)) return;
-    await fetch(`/api/admin/matches/${matchId}`, { method: "DELETE" });
+    if (!window.confirm(`Удалить матч «${label}»? Матчи с активностью защищены.`)) return;
+    const res = await fetch(`/api/admin/matches/${matchId}`, { method: "DELETE" });
+    if (!res.ok) { notify("err", (await res.json()).error || "Операция отклонена"); return; }
     notify("ok", `Матч «${label}» удалён`);
     await loadOverview();
   }
@@ -664,7 +677,7 @@ export default function AdminPage() {
   async function handleCleanupTestUsers() {
     if (
       !window.confirm(
-        "Удалить всех участников с пометкой «Тест» или словом тест/test в имени?"
+        "Удалить участников с пометкой «Тест» без истории операций?"
       )
     ) {
       return;
@@ -675,7 +688,7 @@ export default function AdminPage() {
       body: JSON.stringify({}),
     });
     const json = await res.json();
-    notify("ok", `Удалено тестовых участников: ${json.deletedCount ?? 0}`);
+    notify("ok", `Удалено тестовых участников: ${json.deletedCount ?? 0} · Сохранено с историей: ${json.skipped ?? 0}`);
     await loadOverview();
   }
 
@@ -1064,7 +1077,7 @@ export default function AdminPage() {
                       <select aria-label="Матч для розыгрыша" value={drawMatch.id}
                         onChange={e => setDrawMatchId(Number(e.target.value))}>
                         {data.matches.map(m => (
-                          <option key={m.id} value={m.id}>{formatTs(m.kickoff_at)} · {m.home_team} — {m.away_team} · {m.club_name}</option>
+                          <option key={m.id} value={m.id}>{m.status === "finished" ? "Завершён · " : ""}{formatTs(m.kickoff_at)} · {m.home_team} — {m.away_team} · {m.club_name}</option>
                         ))}
                       </select>
                     </label>
@@ -1099,6 +1112,7 @@ export default function AdminPage() {
                     </label>
                   </div>
                   {activeMatch ? <>
+                    {activeMatch.status === "finished" && <b className="text-orange-400">Матч завершён · отметки закрыты</b>}
                     <h2>{activeMatch.home_team} <span>—</span> {activeMatch.away_team}</h2>
                     <div className="ops-location"><MapPin size={16}/>{activeMatch.location || activeMatch.club_name}</div>
                   </> : <h2>Нет доступных матчей</h2>}
@@ -1215,7 +1229,7 @@ export default function AdminPage() {
             )}
 
             <div className={isPartner?"ops-scan partner":"ops-scan"}>
-            <QrScannerWidget onCodeDetected={handleScan} busy={scanBusy} />
+            {(isPartner || (activeMatch && activeMatch.status !== "finished")) && <QrScannerWidget onCodeDetected={handleScan} busy={scanBusy} />}
             {!isPartner && <div className="ops-feed">
 
             {/* Recent Checkins Feed */}

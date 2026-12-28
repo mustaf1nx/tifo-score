@@ -1,3 +1,4 @@
+import { spentMessage } from "@/lib/guardBalance";
 import { achievementDefaults } from "./achievements";
 import { queryAll, queryOne, runInTransaction } from "./db";
 import { computeEffectiveVipStatus, formatCardCode, generateQrToken, VipStatus } from "./auth";
@@ -223,7 +224,7 @@ export async function settleMatchScore(
       club_id: number;
       home_team: string;
       away_team: string;
-    }>(`SELECT id, club_id, home_team, away_team FROM matches WHERE id = $1`, [
+    }>(`SELECT id, club_id, home_team, away_team FROM matches WHERE id = $1 FOR UPDATE`, [
       matchId,
     ]);
     const match = matchRes.rows[0];
@@ -238,6 +239,11 @@ export async function settleMatchScore(
       [homeScore, awayScore, matchId]
     );
 
+    // Lock existing winners in a stable order before reversing their awards.
+    const affected = await client.query(
+      "SELECT id FROM users WHERE id IN (SELECT user_id FROM point_ledger WHERE match_id=$1 AND type IN ('prediction_exact','prediction_outcome') AND voided_at IS NULL) ORDER BY id FOR UPDATE",
+      [matchId]
+    );
     await client.query(
       `UPDATE point_ledger
        SET voided_at = NOW(), voided_by = $1, void_reason = 'Пересчёт итогового счёта матча'
@@ -295,6 +301,13 @@ export async function settleMatchScore(
       }
     }
 
+    if (affected.rowCount) {
+      const debt = await client.query(
+        "SELECT user_id FROM point_ledger WHERE user_id=ANY($1::int[]) AND voided_at IS NULL GROUP BY user_id HAVING ROUND(SUM(points)::numeric,2)<0 LIMIT 1",
+        [affected.rows.map(row=>row.id)]
+      );
+      if (debt.rowCount) throw new Error(spentMessage);
+    }
     return {
       matchId,
       homeScore,

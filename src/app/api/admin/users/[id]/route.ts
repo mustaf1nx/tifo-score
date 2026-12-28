@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { query } from "@/lib/db";
+import { deleteUnusedAccounts } from "@/lib/protectedUsers";
 import { isAdminAuthenticated } from "@/lib/auth";
 
 export async function DELETE(
@@ -16,8 +16,9 @@ export async function DELETE(
     return NextResponse.json({ error: "Некорректный ID участника" }, { status: 400 });
   }
 
-  const res = await query(`DELETE FROM users WHERE id = $1`, [userId]);
-  if ((res.rowCount ?? 0) === 0) {
+  const res = await deleteUnusedAccounts([userId],false);
+  if (res.skipped) return NextResponse.json({error:"У участника есть история операций или заявок. Удаление заблокировано."},{status:409});
+  if (!res.deletedCount) {
     return NextResponse.json({ error: "Участник не найден" }, { status: 404 });
   }
 

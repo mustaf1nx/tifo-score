@@ -1,5 +1,6 @@
+import { canDebit, spentMessage } from "@/lib/guardBalance";
 import { NextResponse } from "next/server";
-import { query, queryOne } from "@/lib/db";
+import { queryOne, runInTransaction } from "@/lib/db";
 import { isAdminAuthenticated } from "@/lib/auth";
 import { getUserBalance } from "@/lib/scoring";
 
@@ -46,11 +47,16 @@ export async function POST(
     clubId = first?.club_id ?? null;
   }
 
-  await query(
-    `INSERT INTO point_ledger (user_id, club_id, type, points, note, created_by)
-     VALUES ($1, $2, 'manual_adjustment', $3, $4, 'admin')`,
-    [userId, clubId, Math.round(points * 100) / 100, note]
-  );
+  const saved = await runInTransaction(async client => {
+    if (!await canDebit(client,userId,-points)) return false;
+    await client.query(
+      `INSERT INTO point_ledger (user_id, club_id, type, points, note, created_by)
+       VALUES ($1, $2, 'manual_adjustment', $3, $4, 'admin')`,
+      [userId, clubId, Math.round(points * 100) / 100, note]
+    );
+    return true;
+  });
+  if (!saved) return NextResponse.json({error:spentMessage},{status:409});
 
   return NextResponse.json({ ok: true, balance: await getUserBalance(userId) });
 }

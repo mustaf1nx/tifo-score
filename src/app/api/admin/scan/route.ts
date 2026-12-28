@@ -96,6 +96,12 @@ export async function POST(request: Request) {
       : 0;
 
     const result = await runInTransaction(async (client) => {
+      const current = await client.query(
+        "SELECT status FROM matches WHERE id=$1 AND club_id=$2 FOR SHARE", [match.id, match.club_id]
+      );
+      if (!["scheduled", "live"].includes(current.rows[0]?.status)) return null;
+      // Serialize duplicate scans from different doors.
+      await client.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [user!.id]);
       const existingRes = await client.query<{ id: number; scanned_at: string | Date }>(
         `SELECT id, scanned_at FROM checkins
          WHERE user_id = $1 AND match_id = $2 AND cancelled_at IS NULL`,
@@ -184,6 +190,9 @@ export async function POST(request: Request) {
       };
     });
 
+    if (!result) return NextResponse.json(
+      { status: "closed", error: "Матч завершён или недоступен. Выберите другой матч." }, { status: 409 }
+    );
     if(admin.role==="club"){
       return NextResponse.json({...result,member:{id:user.id,fullName:user.full_name,cardCode:user.card_code,pendingGifts:[]}});
     }

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { query, queryOne } from "@/lib/db";
+import { query, queryOne, runInTransaction } from "@/lib/db";
 import { getCurrentMember } from "@/lib/auth";
 
 export async function POST(
@@ -36,10 +36,24 @@ export async function POST(
   if (!going) {
     await query("DELETE FROM match_rsvps WHERE user_id=$1 AND match_id=$2", [member.id, matchId]);
   } else {
-    await query(
-      `INSERT INTO match_rsvps (user_id, match_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
-      [member.id, matchId]
-    );
+    const join = new URL(request.url).searchParams.get("join") === "true";
+    const issue = await runInTransaction(async client => {
+      const game = (await client.query("SELECT club_id,status FROM matches WHERE id=$1 FOR SHARE",[matchId])).rows[0];
+      if (!game || game.status==="finished") return "Матч уже завершён";
+      if (join) await client.query(
+        "INSERT INTO club_memberships(user_id,club_id) VALUES ($1,$2) ON CONFLICT DO NOTHING",
+        [member.id,game.club_id]
+      );
+      const membership = await client.query(
+        "SELECT id FROM club_memberships WHERE user_id=$1 AND club_id=$2 FOR SHARE", [member.id,game.club_id]
+      );
+      if (!membership.rowCount) return "Сначала вступите в сообщество";
+      await client.query(
+        "INSERT INTO match_rsvps(user_id,match_id) VALUES ($1,$2) ON CONFLICT DO NOTHING",
+        [member.id,matchId]
+      );
+    });
+    if (issue) return NextResponse.json({error:issue}, {status:409});
   }
 
   const cntRow = await queryOne<{ cnt: number }>(

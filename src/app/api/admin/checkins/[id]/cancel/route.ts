@@ -1,3 +1,4 @@
+import { canDebit, spentMessage } from "@/lib/guardBalance";
 import {canManage} from "@/lib/clubAccess";
 import { NextResponse } from "next/server";
 import { runInTransaction } from "@/lib/db";
@@ -21,14 +22,19 @@ export async function POST(
   const reason = String(body.reason ?? "Отменено администратором").trim();
 
   const updated = await runInTransaction(async (client) => {
-    const existingRes = await client.query<{ id: number; cancelled_at: string | Date | null }>(
-      `SELECT id, cancelled_at FROM checkins WHERE id = $1`,
+    const existingRes = await client.query<{ id: number; user_id: number; cancelled_at: string | Date | null }>(
+      `SELECT id, user_id, cancelled_at FROM checkins WHERE id = $1 FOR UPDATE`,
       [checkinId]
     );
     const existing = existingRes.rows[0];
     if (!existing) return null;
     if (existing.cancelled_at) return { alreadyCancelled: true };
 
+    const { rows } = await client.query(
+      "SELECT COALESCE(SUM(points),0) AS amount FROM point_ledger WHERE checkin_id=$1 AND voided_at IS NULL",
+      [checkinId]
+    );
+    if (!await canDebit(client, existing.user_id, Number(rows[0].amount))) return { blocked: true };
     await client.query(
       `UPDATE checkins
        SET cancelled_at = NOW(), cancelled_by = 'admin', cancel_reason = $1
@@ -46,6 +52,7 @@ export async function POST(
     return { alreadyCancelled: false };
   });
 
+  if (updated?.blocked) return NextResponse.json({error: spentMessage}, {status:409});
   if (!updated) {
     return NextResponse.json({ error: "Отметка не найдена" }, { status: 404 });
   }

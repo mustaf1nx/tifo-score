@@ -60,11 +60,13 @@ export async function DELETE(
     return NextResponse.json({ error: "Нет прав администратора" }, { status: 403 });
   }
   const { id } = await context.params;
-  await runInTransaction(async client => {
+  return runInTransaction(async client => {
     await client.query("SELECT id FROM clubs WHERE id=$1 FOR UPDATE",[Number(id)]);
+    const history = await client.query("SELECT 1 FROM matches WHERE club_id=$1 UNION ALL SELECT 1 FROM club_memberships WHERE club_id=$1 LIMIT 1",[Number(id)]);
+    if (history.rowCount) return NextResponse.json({error:"Нельзя удалить сообщество с участниками или матчами."},{status:409});
     // A deleted club's quizzes must not become active platform-wide quizzes.
     await client.query("UPDATE quizzes SET is_active=false WHERE club_id=$1",[Number(id)]);
     await client.query("DELETE FROM clubs WHERE id=$1",[Number(id)]);
+    return NextResponse.json({ok:true});
   });
-  return NextResponse.json({ ok: true });
 }
