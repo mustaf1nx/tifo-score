@@ -270,7 +270,7 @@ export default function AdminPage() {
   const [loggingIn, setLoggingIn] = useState(false);
 
   const [tab, setTab] = useState<
-    "scanner" | "draws" | "matches" | "clubs" | "users" | "rewards" | "quizzes" | "analytics" | "ledger" | "settings"
+    "scanner" | "draws" | "matches" | "clubs" | "users" | "rewards" | "quizzes" | "analytics" | "ledger" | "admins" | "settings"
   >("scanner");
   const [drawMatchId, setDrawMatchId] = useState<number | null>(null);
   const [selectedMatchId, setSelectedMatchId] = useState<number>(1);
@@ -892,6 +892,7 @@ export default function AdminPage() {
     {id:"analytics", label:"Аналитика", icon:BarChart3, count:0},
     {id:"ledger", label:"Журнал", icon:History, count:0},
     {id:"clubs",label:"Сообщества",icon:Users,count:0},
+    {id:"admins", label:"Администраторы", icon:Shield, count:0},
     {id:"settings", label:"VIP и правила", icon:Settings, count:data.stats.pendingPaymentsCount}
   ] as const;
   const sections = menu.filter(item=>isOwner || ["scanner","matches","analytics","users","quizzes","draws"].includes(item.id));
@@ -1880,6 +1881,10 @@ export default function AdminPage() {
         )}
 
         {/* TAB 5: VIP LEADS & SCORING SETTINGS */}
+        {isOwner && tab === "admins" && data.currentAdmin && (
+          <AdminAccountsCard clubs={data.clubs} admins={data.adminUsers ?? []}
+            currentAdminId={data.currentAdmin.id} onReload={loadOverview} onNotify={notify}/>
+        )}
         {isOwner && tab === "settings" && (
           <div className="space-y-5">
             {/* Scoring Rules Form */}
@@ -2177,16 +2182,6 @@ export default function AdminPage() {
                 Сохранить настройки
               </button>
             </form>
-
-            {/* Admin Accounts & Roles */}
-            {data.currentAdmin && (
-              <AdminAccountsCard
-                clubs={data.clubs} admins={data.adminUsers ?? []}
-                currentAdminId={data.currentAdmin.id}
-                onReload={loadOverview}
-                onNotify={notify}
-              />
-            )}
 
             {/* VIP Payments & Revenue */}
             <AdminVipPaymentsCard

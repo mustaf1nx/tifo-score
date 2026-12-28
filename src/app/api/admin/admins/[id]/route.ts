@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { query, queryOne } from "@/lib/db";
+import { query, queryOne, runInTransaction } from "@/lib/db";
 import { getCurrentAdmin } from "@/lib/auth";
 
 export async function PATCH(
@@ -21,19 +21,17 @@ export async function PATCH(
     );
   }
 
-  if (typeof body.isActive === "boolean") {
-    await query(`UPDATE admin_users SET is_active = $1 WHERE id = $2`, [
-      body.isActive,
-      targetId,
-    ]);
-    if (!body.isActive) {
-      await query(
-        `UPDATE admin_sessions SET revoked_at = NOW() WHERE admin_user_id = $1 AND revoked_at IS NULL`,
-        [targetId]
-      );
-    }
+  if(typeof body.isActive !== "boolean" || !Number.isSafeInteger(targetId) || targetId<1) {
+    return NextResponse.json({error:"Проверьте аккаунт и действие"},{status:400});
   }
-  return NextResponse.json({ ok: true });
+  return runInTransaction(async client=>{
+    const result=await client.query("UPDATE admin_users SET is_active=$1 WHERE id=$2",[body.isActive,targetId]);
+    if(!result.rowCount)return NextResponse.json({error:"Аккаунт не найден"},{status:404});
+    if(!body.isActive){
+      await client.query("UPDATE admin_sessions SET revoked_at=NOW() WHERE admin_user_id=$1 AND revoked_at IS NULL",[targetId]);
+    }
+    return NextResponse.json({ok:true});
+  });
 }
 
 export async function DELETE(

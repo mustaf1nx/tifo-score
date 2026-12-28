@@ -35,9 +35,12 @@ export async function POST(request: Request) {
   }
 
   const body = await request.json().catch(() => ({}));
-  const username = String(body.username ?? "").trim().toLowerCase().replace(/[^a-z0-9._-]/g, "");
+  const username = String(body.username ?? "").trim().toLowerCase();
   const displayName = String(body.displayName ?? username).trim().slice(0, 60);
   const password = String(body.password ?? "");
+  if (!["club","owner","scanner","partner"].includes(body.role)) {
+    return NextResponse.json({error:"Выберите роль"},{status:400});
+  }
   const role = body.role === "club" ? "club" :
     body.role === "owner"
       ? "owner"
@@ -50,7 +53,7 @@ export async function POST(request: Request) {
     !(await queryOne("SELECT id FROM clubs WHERE id=$1",[clubId])))) {
     return NextResponse.json({error:"Выберите сообщество"},{status:400});
   }
-  if (username.length < 3 || username.length > 32) {
+  if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
     return NextResponse.json(
       { error: "Логин должен быть от 3 до 32 символов (латиница, цифры, ., _, -)" },
       { status: 400 }
@@ -76,9 +79,10 @@ export async function POST(request: Request) {
   const created = await queryOne<{ id: number }>(
     `INSERT INTO admin_users (username, display_name, password_hash, role, is_active, club_id)
      VALUES ($1, $2, $3, $4, TRUE, $5)
-     RETURNING id`,
+     ON CONFLICT (username) DO NOTHING RETURNING id`,
     [username, displayName, passwordHash, role, clubId]
   );
 
-  return NextResponse.json({ ok: true, id: created!.id }, { status: 201 });
+  if(!created)return NextResponse.json({error:"Логин уже занят"},{status:409});
+  return NextResponse.json({ ok: true, id: created.id }, { status: 201 });
 }

@@ -971,175 +971,71 @@ export function AdminAccountsCard({
   onReload: () => Promise<void>;
   onNotify: (type: "ok" | "err", text: string) => void;
 }) {
-  const [form, setForm] = useState({
-    username: "",
-    displayName: "",
-    password: "",
-    clubId:"",role: "scanner" as "owner" | "scanner" | "partner" | "club",
-  });
-
-  async function handleCreate(e: React.FormEvent) {
-    e.preventDefault();
-    const res = await fetch("/api/admin/admins", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form),
-    });
-    const json = await res.json();
-    if (!res.ok) {
-      onNotify("err", json.error || "Не удалось создать аккаунт");
-      return;
-    }
-    setForm({ username: "", displayName: "", password: "", clubId:"",role: "scanner" });
-    onNotify("ok", "Аккаунт сотрудника создан!");
-    await onReload();
-  }
-
-  async function handleToggle(id: number, isActive: boolean) {
-    const res = await fetch(`/api/admin/admins/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ isActive }),
-    });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      onNotify("err", json.error || "Ошибка");
-      return;
-    }
-    onNotify("ok", isActive ? "Аккаунт включён" : "Аккаунт отключён");
-    await onReload();
-  }
-
-  async function handleDelete(id: number, username: string) {
-    if (!window.confirm(`Удалить сотрудника «${username}»?`)) return;
-    const res = await fetch(`/api/admin/admins/${id}`, { method: "DELETE" });
-    if (res.ok) {
-      onNotify("ok", `Сотрудник «${username}» удалён`);
+  const blank = {username:"",displayName:"",password:"",clubId:"",role:"club" as AdminAccount["role"]};
+  const [form,setForm]=useState(blank);
+  const [adding,setAdding]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const field="w-full min-w-0 rounded-xl border border-white/10 bg-[#101012] px-3 py-3 text-base text-white";
+  async function change(path:string,method:string,body:unknown,message:string){
+    if(busy)return;
+    setBusy(true);
+    try{
+      const res=await fetch("/api/admin/admins"+path,{method,headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+      if(!res.ok){onNotify("err",(await res.json().catch(()=>null))?.error||"Изменения не сохранены");return;}
+      if(method==="POST"){setAdding(false);setForm(blank)}
       await onReload();
-    }
+      onNotify("ok",message)
+    }catch{onNotify("err","Проверьте соединение и обновите список")}
+    finally{setBusy(false)}
   }
-
-  return (
-    <div className="rounded-3xl border border-sky-500/25 bg-[#13161d] p-5 space-y-4">
-      <div>
-        <h2 className="text-base font-extrabold text-white">
-          Сотрудники и роли ({admins.length})
-        </h2>
-        <p className="text-xs text-zinc-400">
-          <b>Админ сообщества</b> управляет матчами и активностями одного клуба. Только владелец меняет балансы и VIP.<br/>
-          Роль <b>Сканер</b> видит только QR-сканер и выдачу подарков на входе (без
-          телефонов, выручки и удаления участников).
-        </p>
-      </div>
-
-      <div className="divide-y divide-white/8">
-        {admins.map((a) => (
-          <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-            <div>
-              <div className="flex items-center gap-2 text-xs font-bold text-white">
-                <span>{a.display_name || a.username}</span>
-                <span className="font-mono text-zinc-400">@{a.username}</span>
-                <span
-                  className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                    a.role === "owner"
-                      ? "bg-amber-400/20 text-amber-300"
-                      : a.role === "partner"
-                      ? "bg-emerald-500/20 text-emerald-300"
-                      : "bg-sky-500/20 text-sky-300"
-                  }`}
-                >
-                  {a.role === "club" ? "Админ · "+clubs.find(c=>c.id===a.club_id)?.name : a.role === "owner"
-                    ? "Владелец"
-                    : a.role === "partner"
-                    ? "Партнёр"
-                    : "Сканер"}
-                </span>
-                {!a.is_active && (
-                  <span className="rounded bg-red-500/20 px-1.5 py-0.5 text-[10px] text-red-300">
-                    Отключён
-                  </span>
-                )}
-              </div>
-            </div>
-            {a.id !== currentAdminId && (
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => handleToggle(a.id, !a.is_active)}
-                  className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-bold text-zinc-200"
-                >
-                  {a.is_active ? "Отключить" : "Включить"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDelete(a.id, a.username)}
-                  className="rounded-lg border border-red-500/30 bg-red-500/10 p-1.5 text-red-400"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            )}
-          </div>
-        ))}
-      </div>
-
-      <form onSubmit={handleCreate} className="rounded-2xl bg-[#0b0d12] p-3.5 space-y-2.5">
-        <div className="text-xs font-bold text-zinc-300">+ Добавить сотрудника</div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <input
-            required
-            placeholder="Логин (напр. door1)"
-            value={form.username}
-            onChange={(e) => setForm({ ...form, username: e.target.value })}
-            className="rounded-xl border border-white/10 bg-[#13161d] px-3 py-2 text-xs text-white"
-          />
-          <input
-            placeholder="Имя (напр. Дамир — вход)"
-            value={form.displayName}
-            onChange={(e) => setForm({ ...form, displayName: e.target.value })}
-            className="rounded-xl border border-white/10 bg-[#13161d] px-3 py-2 text-xs text-white"
-          />
-          <input
-            required
-            type="password"
-            minLength={8}
-            placeholder="Пароль (от 8 символов, буквы и цифры)"
-            value={form.password}
-            onChange={(e) => setForm({ ...form, password: e.target.value })}
-            className="rounded-xl border border-white/10 bg-[#13161d] px-3 py-2 text-xs text-white"
-          />
-          <select
-            value={form.role}
-            onChange={(e) =>
-              setForm({
-                ...form,
-                role: e.target.value as "owner" | "scanner" | "partner" | "club",
-              })
-            }
-            className="rounded-xl border border-white/10 bg-[#13161d] px-3 py-2 text-xs text-white"
-          >
-            <option value="club">Админ сообщества</option>
-            <option value="scanner">Сканер (только вход и подарки)</option>
-            <option value="partner">Партнёр (проверка VIP и списание скидки)</option>
-            <option value="owner">Владелец (полный доступ)</option>
-          </select>
-          {form.role==="club"&&<select required aria-label="Сообщество администратора" value={form.clubId} onChange={e=>setForm({...form,clubId:e.target.value})} className="min-w-0 rounded-xl border border-white/10 bg-[#13161d] px-3 py-2 text-sm">
-            <option value="">Выберите сообщество</option>
-            {clubs.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>}
-        </div>
-        <button
-          type="submit"
-          className="inline-flex items-center gap-1 rounded-xl bg-[#da291c] px-4 py-2 text-xs font-bold text-white"
-        >
-          <Plus className="h-3.5 w-3.5" />
-          Создать аккаунт
-        </button>
-      </form>
+  function create(e:React.FormEvent){
+    e.preventDefault();
+    if(form.role==="owner"&&!confirm("Дать @"+form.username+" полный доступ ко всем сообществам, балансам и управлению администраторами?"))return;
+    void change("","POST",form,"Доступ выдан")
+  }
+  const titles={owner:"1 · Владелец",club:"2 · Админ сообщества",partner:"Партнёр",scanner:"Сканер"};
+  return <section className="space-y-4">
+    <div className="flex items-center justify-between gap-2 flex-wrap">
+      <span className="text-sm text-zinc-300">С доступом · {admins.filter(a=>a.is_active).length}</span>
+      <button disabled={busy} className="inline-flex items-center gap-1.5 rounded-xl bg-[#ff6125] px-4 py-3 text-sm font-bold text-black"
+        onClick={()=>{setAdding(!adding);setForm(blank)}}>{!adding&&<Plus size={17}/>}{adding?"Отмена":"Выдать доступ"}</button>
     </div>
-  );
+    {adding&&<form onSubmit={create} className="space-y-3 rounded-3xl border border-white/10 bg-[#19191b] p-4">
+      <label className="block text-sm font-bold">Уровень доступа
+        <select className={field+" mt-2"} value={form.role} onChange={e=>setForm({...form,role:e.target.value as AdminAccount["role"],clubId:""})}>
+          <option value="owner">{titles.owner}</option><option value="club">{titles.club}</option>
+          <option value="scanner">Сканер</option><option value="partner">Партнёр</option>
+        </select>
+      </label>
+      <p className="text-sm text-zinc-300">{{owner:"Все клубы, участники, балансы, VIP и права сотрудников.",club:"Матчи, отметки, квизы, розыгрыши и статистика одного клуба.",scanner:"Сканирование на входе и выдача подарков во всех клубах.",partner:"Проверка VIP и списание скидок."}[form.role]}</p>
+      {form.role==="club"&&<select required className={field} aria-label="Сообщество администратора" value={form.clubId} onChange={e=>setForm({...form,clubId:e.target.value})}>
+        <option value="">Выберите сообщество</option>{clubs.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
+      </select>}
+      <input className={field} aria-label="Имя сотрудника" placeholder="Имя сотрудника" value={form.displayName} onChange={e=>setForm({...form,displayName:e.target.value})}/>
+      <input required className={field} placeholder="Логин латиницей" aria-label="Логин" autoCapitalize="none" autoComplete="off" value={form.username} onChange={e=>setForm({...form,username:e.target.value})}/>
+      <input required type="password" minLength={8} maxLength={128} className={field} autoComplete="new-password" aria-label="Пароль" placeholder="Пароль от 8 знаков, буквы и цифры" value={form.password} onChange={e=>setForm({...form,password:e.target.value})}/>
+      <button type="submit" disabled={busy} className="w-full rounded-xl bg-[#ff6125] p-3 font-bold text-black">Создать аккаунт</button>
+    </form>}
+    <div className="divide-y divide-white/10 rounded-3xl bg-[#19191b] px-4">
+      {admins.map(a=><article key={a.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
+        <div className="min-w-0 break-words">
+          <p className="font-bold">{a.display_name||a.username} {a.id===currentAdminId&&<small className="text-zinc-400">· Вы</small>}</p>
+          <p className="text-sm text-zinc-400">@{a.username}{!a.is_active&&" · Доступ отозван"}</p>
+          <p className={"mt-1 text-sm font-semibold "+(a.role==="owner"?"text-amber-300":"text-orange-400")}>{titles[a.role]}{a.role==="club"&&" · "+clubs.find(c=>c.id===a.club_id)?.name}</p>
+        </div>
+        {a.id!==currentAdminId&&<div className="flex gap-2">
+          <button disabled={busy} className="rounded-xl bg-white/10 px-3 py-3 text-sm font-bold" onClick={()=>{
+            if(confirm((a.is_active?"Отозвать доступ и завершить все сеансы @":"Вернуть доступ @")+a.username+"?"))
+              void change("/"+a.id,"PATCH",{isActive:!a.is_active},a.is_active?"Доступ отозван":"Доступ восстановлен")
+          }}>{a.is_active?"Отозвать":"Вернуть доступ"}</button>
+          {!a.is_active&&<button aria-label={"Удалить @"+a.username} className="rounded-xl bg-red-500/10 p-3 text-red-400" disabled={busy} onClick={()=>{
+            if(confirm("Удалить аккаунт @"+a.username+" навсегда?"))void change("/"+a.id,"DELETE",undefined,"Аккаунт удалён")
+          }}><Trash2 size={17}/></button>}
+        </div>}
+      </article>)}
+    </div>
+  </section>
 }
-
 export function AdminBirthdaysCard({
   birthdays,
 }: {
