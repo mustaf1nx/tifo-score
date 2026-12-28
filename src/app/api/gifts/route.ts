@@ -29,11 +29,12 @@ export async function GET() {
     queryAll<{
       id: number;
       gift_id: number;
+      charged_coins:number|null;
       status: string;
       requested_at: string | Date;
       issued_at: string | Date | null;
     }>(
-      `SELECT id, gift_id, status, requested_at, issued_at
+      `SELECT id, gift_id, charged_coins, status, requested_at, issued_at
        FROM gift_redemptions
        WHERE user_id = $1 AND status != 'cancelled'`,
       [member.id]
@@ -55,7 +56,7 @@ export async function GET() {
         id: g.id,
         title: g.title,
         description: g.description,
-        pointsRequired: g.points_required,
+        pointsRequired: red?.charged_coins??g.points_required,
         emoji: g.image_emoji,
         requiresVip: g.requires_vip,
         stockQty: g.stock_qty,

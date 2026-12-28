@@ -1,5 +1,6 @@
 "use client";
 
+import { Coins } from "@/components/FanUI";
 import AdminMvp from "@/components/AdminMvp";
 import { achievementDefaults, computeAchievements } from "@/lib/achievements";
 import { VenueEditor, VenueFields } from "@/components/VenueFields";
@@ -508,8 +509,8 @@ export default function AdminPage() {
         if (navigator.vibrate) navigator.vibrate(80);
         setScanBanner({
           status: "checked_in",
-          title: `Отмечен! +${json.pointsAwarded} б. · ${json.member.fullName}`,
-          subtitle: data?.currentAdmin?.role==="club" ? json.member.cardCode || "Без карты" : `${json.member.cardCode || "Без карты"} · Баланс: ${json.balance} б.${
+          title: `Отмечен! +${json.pointsAwarded} Tifo Coins · ${json.member.fullName}`,
+          subtitle: data?.currentAdmin?.role==="club" ? json.member.cardCode || "Без карты" : `${json.member.cardCode || "Без карты"} · Баланс: ${json.balance} Tifo Coins${
             json.multiplier > 1 ? ` · Серия ×${json.multiplier}` : ""
           }`,
           checkinId: json.checkinId,
@@ -523,7 +524,7 @@ export default function AdminPage() {
         setScanBanner({
           status: "already_checked_in",
           title: `Уже отмечен · ${json.member.fullName}`,
-          subtitle: `Отметка была в ${formatTs(json.scannedAt)}. Повторные баллы не начислены.`,
+          subtitle: `Отметка была в ${formatTs(json.scannedAt)}. Повторно Tifo Coins не начислены.`,
           checkinId: json.checkinId,
           vipStatus: json.member.vipStatus,
           isBirthdayWindow: json.member.isBirthdayWindow,
@@ -538,7 +539,7 @@ export default function AdminPage() {
   }
 
   async function handleCancelCheckin(checkinId: number) {
-    if (!window.confirm("Отменить эту отметку и списать начисленные за неё баллы?")) {
+    if (!window.confirm("Отменить эту отметку и списать начисленные за неё Tifo Coins?")) {
       return;
     }
     await fetch(`/api/admin/checkins/${checkinId}/cancel`, {
@@ -551,7 +552,7 @@ export default function AdminPage() {
   }
 
   async function handleVoidLedger(ledgerId: number) {
-    if (!window.confirm("Отменить это начисление баллов?")) return;
+    if (!window.confirm("Отменить это начисление Tifo Coins?")) return;
     await fetch(`/api/admin/ledger/${ledgerId}/void`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -563,7 +564,7 @@ export default function AdminPage() {
   async function handleDeleteUser(userId: number, fullName: string) {
     if (
       !window.confirm(
-        `Удалить участника «${fullName}» вместе с его прогнозами, отметками и баллами?`
+        `Удалить участника «${fullName}» вместе с его прогнозами, отметками и Tifo Coins?`
       )
     ) {
       return;
@@ -577,7 +578,7 @@ export default function AdminPage() {
     if (!adjustModal) return;
     const points = Number(adjustModal.points.replace(",", "."));
     if (!Number.isFinite(points) || points === 0) {
-      notify("err", "Введите число баллов (например, 5 или -3)");
+      notify("err", "Введите число Tifo Coins (например, 5 или -3)");
       return;
     }
     const res = await fetch(`/api/admin/users/${adjustModal.userId}/adjust`, {
@@ -590,7 +591,7 @@ export default function AdminPage() {
       notify("err", json.error || "Ошибка начисления");
       return;
     }
-    notify("ok", `Баланс «${adjustModal.fullName}» обновлён (${points > 0 ? "+" : ""}${points} б.)`);
+    notify("ok", `Баланс «${adjustModal.fullName}» обновлён (${points > 0 ? "+" : ""}${points} Tifo Coins)`);
     setAdjustModal(null);
     await loadOverview();
   }
@@ -701,7 +702,7 @@ export default function AdminPage() {
     }
     const s = json.summary;
     setMatchMessage(
-      `Счёт ${s.homeScore}:${s.awayScore} сохранён! Проверено прогнозов: ${s.predictionsEvaluated} · Точный счёт: ${s.exactCount} · Исход: ${s.outcomeCount} · Начислено баллов: ${s.totalPointsAwarded}`
+      `Счёт ${s.homeScore}:${s.awayScore} сохранён! Проверено прогнозов: ${s.predictionsEvaluated} · Точный счёт: ${s.exactCount} · Исход: ${s.outcomeCount} · Начислено Tifo Coins: ${s.totalPointsAwarded}`
     );
     await loadOverview();
   }
@@ -950,7 +951,7 @@ export default function AdminPage() {
           >
             <div>
               <h3 className="text-base font-extrabold text-white">
-                Корректировка баллов
+                Корректировка Tifo Coins
               </h3>
               <p className="text-xs text-zinc-400 mt-0.5">
                 Участник: <b className="text-white">{adjustModal.fullName}</b>
@@ -985,7 +986,7 @@ export default function AdminPage() {
                 onChange={(e) =>
                   setAdjustModal({ ...adjustModal, points: e.target.value })
                 }
-                placeholder="Баллы (например, 5 или -10)"
+                placeholder="Tifo Coins (например, 5 или -10)"
                 className="w-full rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-sm font-bold text-white"
               />
               <input
@@ -1264,7 +1265,7 @@ export default function AdminPage() {
                               cancelled ? "line-through text-zinc-500" : "text-emerald-400"
                             }`}
                           >
-                            +{ch.points_awarded ?? 0} б.
+                            <Coins amount={ch.points_awarded ?? 0} plus/>
                           </span>
                           {!cancelled && (
                             <button
@@ -1536,8 +1537,8 @@ export default function AdminPage() {
                         className="flex-1 min-w-[180px] rounded-xl bg-[#da291c] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#e83426]"
                       >
                         {m.status === "finished"
-                          ? "Пересчитать счёт и баллы"
-                          : "Ввести счёт и начислить баллы"}
+                          ? "Пересчитать счёт и Tifo Coins"
+                          : "Ввести счёт и начислить Tifo Coins"}
                       </button>
                     </div>
                   </div>
@@ -1860,9 +1861,9 @@ export default function AdminPage() {
                             voided ? "line-through text-zinc-500" : "text-emerald-400"
                           }`}
                         >
-                          +{item.points}
+                          <Coins amount={item.points} plus/>
                         </span>
-                        {!voided && (
+                        {!voided && !["gift_purchase","gift_refund"].includes(item.type) && (
                           <button
                             type="button"
                             onClick={() => handleVoidLedger(item.id)}
@@ -1894,7 +1895,7 @@ export default function AdminPage() {
             >
               <div>
                 <h2 className="text-base font-extrabold">
-                  Правила начисления баллов
+                  Правила начисления Tifo Coins
                 </h2>
                 <p className="text-xs text-zinc-400">
                   Новые правила действуют после сохранения.
@@ -1904,7 +1905,7 @@ export default function AdminPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-zinc-300">
-                    Пришёл на просмотр (баллы)
+                    Пришёл на просмотр (Tifo Coins)
                   </label>
                   <input
                     type="number"
@@ -1923,7 +1924,7 @@ export default function AdminPage() {
 
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-zinc-300">
-                    Угадал исход (баллы)
+                    Угадал исход (Tifo Coins)
                   </label>
                   <input
                     type="number"
@@ -1979,7 +1980,7 @@ export default function AdminPage() {
 
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-zinc-300">
-                    Подарок на день рождения (баллы)
+                    Подарок на день рождения (Tifo Coins)
                   </label>
                   <input
                     type="number"
@@ -2112,7 +2113,7 @@ export default function AdminPage() {
                       Множитель за серию просмотров (ко 2-му тесту)
                     </div>
                     <div className="text-[11px] text-zinc-400">
-                      Действует только на баллы за посещение: ×1,5 за 3-й подряд
+                      Действует только на Tifo Coins за посещение: ×1,5 за 3-й подряд
                       и ×2 за 5-й.
                     </div>
                   </div>

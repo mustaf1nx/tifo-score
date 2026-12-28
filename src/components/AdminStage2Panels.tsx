@@ -1,5 +1,6 @@
 "use client";
 
+import { Coins } from "@/components/FanUI";
 import { calendarTeam, teams } from "@/lib/calendar";
 import { RewardImageControl } from "@/components/RewardImageControl";
 import { useRewardImages, notifyImages } from "@/lib/useRewardImages";
@@ -156,11 +157,13 @@ export function AdminRewardsPanel({
   });
 
   async function handleMarkRedemption(id: number, status: "issued" | "cancelled") {
-    await fetch(`/api/admin/gifts/redemptions/${id}`, {
+    if(status==="cancelled"&&!window.confirm("Отменить заявку? Подарок вернётся в наличие, а списанные Tifo Coins — на баланс участника."))return;
+    const res=await fetch(`/api/admin/gifts/redemptions/${id}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status }),
     });
+    if(!res.ok)window.alert((await res.json()).error);
     await onReload();
   }
 
@@ -182,7 +185,8 @@ export function AdminRewardsPanel({
 
   async function handleDeleteGift(id: number) {
     if (!window.confirm("Удалить этот подарок из лестницы?")) return;
-    await fetch(`/api/admin/gifts/${id}`, { method: "DELETE" });
+    const res=await fetch(`/api/admin/gifts/${id}`, { method: "DELETE" });
+    if(!res.ok)window.alert((await res.json()).error);
     await onReload();
   }
 
@@ -226,7 +230,7 @@ export function AdminRewardsPanel({
               <div key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <div>
                   <div className="text-xs font-bold text-white">
-                    {r.gift_emoji} {r.gift_title} ({r.points_required} б.)
+                    {r.gift_emoji} {r.gift_title} <Coins amount={r.points_required}/>
                   </div>
                   <div className="text-[11px] text-zinc-400 mt-0.5">
                     {r.full_name} {r.card_code ? `(${r.card_code})` : ""} · {r.phoneDisplay}
@@ -276,11 +280,10 @@ export function AdminRewardsPanel({
             <div key={g.id} className="reward-line">
               <div>
                 <div className="text-xs font-bold text-white">
-                  {g.image_emoji} {g.title} ·{" "}
-                  <span className="text-amber-300">{g.points_required} б.</span>
+                  {g.image_emoji} {g.title} <Coins amount={g.points_required}/>
                   {g.stock_qty !== null && g.stock_qty !== undefined && (
-                    <span className="ml-1.5 rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-zinc-300">
-                      Остаток: {g.stock_qty}
+                    <span className="inline-flex whitespace-nowrap rounded bg-white/10 px-2 py-1 text-xs text-zinc-200">
+                      {g.stock_qty===0?"Закончились":"Остаток · "+g.stock_qty}
                     </span>
                   )}
                   {g.requires_vip && (
@@ -336,7 +339,7 @@ export function AdminRewardsPanel({
               required
               type="number"
               min={0}
-              placeholder="Порог баллов"
+              placeholder="Цена в Tifo Coins"
               value={newGift.pointsRequired}
               onChange={(e) => setNewGift({ ...newGift, pointsRequired: e.target.value })}
               className="rounded-xl border border-white/10 bg-[#13161d] px-3 py-2 text-xs text-white"
@@ -602,7 +605,7 @@ export function AdminQuizzesPanel({
             type="number"
             min={0}
             step="0.5"
-            placeholder="Награда (баллы)"
+            placeholder="Награда (Tifo Coins)"
             disabled={!owner} aria-label="Награда за квиз" value={pointsReward}
             onChange={(e) => setPointsReward(e.target.value)}
             className="rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2.5 text-xs text-white"
@@ -722,7 +725,7 @@ export function AdminQuizzesPanel({
                   </span>
                 </div>
                 <div className="text-[11px] text-zinc-400 mt-0.5">
-                  Вопросов: {q.questions.length} · Награда: +{q.points_reward} б. ·
+                  Вопросов: {q.questions.length} · Награда <Coins amount={q.points_reward} plus/> ·
                   Прошли: {q.submissions_count}
                 </div>
               </div>

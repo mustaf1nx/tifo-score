@@ -786,3 +786,6 @@
 .award-settings label {display:grid;grid-template-columns:minmax(0,1fr) 22px 84px;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #ffffff10;font-size:14px;font-weight:650}
 .award-settings input {width:100%;padding:8px;border-radius:11px;background:#0f0f12;color:#ffda84;border:1px solid #ffffff22;text-align:center}
 .award-settings strong {display:block;color:#ffda84;font-size:14px;margin-top:14px}
+
+.ops .ts-coins {display:inline-flex; align-items:center; gap:4px; white-space:nowrap; vertical-align:middle; font-weight:800; color:#ffda89;}
+.ops .ts-coins .coin {width:21px;height:21px;flex:none;}

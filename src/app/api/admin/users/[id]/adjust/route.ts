@@ -22,7 +22,7 @@ export async function POST(
   }
   if (!Number.isFinite(points) || points === 0 || Math.abs(points) > 1000) {
     return NextResponse.json(
-      { error: "Укажите количество баллов от -1000 до 1000 (не 0)" },
+      { error: "Укажите количество Tifo Coins от -1000 до 1000 (не 0)" },
       { status: 400 }
     );
   }

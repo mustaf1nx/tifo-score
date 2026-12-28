@@ -28,7 +28,10 @@ export async function POST(request: Request) {
         : Math.max(0, Number(body.stockQty));
 
     if (!title || !Number.isInteger(pointsRequired) || pointsRequired < 0) {
-      return NextResponse.json({ error: "Укажите название подарка и порог баллов" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Укажите название подарка и цену в Tifo Coins" },
+        { status: 400 },
+      );
     }
 
     const id = await runInTransaction(async (db) => {

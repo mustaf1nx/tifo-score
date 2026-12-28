@@ -310,6 +310,10 @@ async function initSchemaAndSeed(pool: Pool): Promise<void> {
       );
 
       ALTER TABLE gifts ADD COLUMN IF NOT EXISTS stock_qty INTEGER;
+      ALTER TABLE gift_redemptions ADD COLUMN IF NOT EXISTS charged_coins INTEGER CHECK (charged_coins >= 0);
+      ALTER TABLE gift_redemptions ADD COLUMN IF NOT EXISTS stock_reserved BOOLEAN;
+      ALTER TABLE point_ledger ADD COLUMN IF NOT EXISTS redemption_id INTEGER REFERENCES gift_redemptions(id) ON DELETE SET NULL;
+      CREATE UNIQUE INDEX IF NOT EXISTS gift_operation_once ON point_ledger(redemption_id,type) WHERE redemption_id IS NOT NULL;
 
       -- Auth v2: Passwords, Consent, DB-backed Sessions, Reset Tokens, Admin Users & Roles
       ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT;
@@ -365,7 +369,7 @@ async function initSchemaAndSeed(pool: Pool): Promise<void> {
       -- Update point_ledger type CHECK constraint to include referral & motm
       ALTER TABLE point_ledger DROP CONSTRAINT IF EXISTS point_ledger_type_check;
       ALTER TABLE point_ledger ADD CONSTRAINT point_ledger_type_check
-        CHECK (type IN ('attendance', 'prediction_outcome', 'prediction_exact', 'manual_adjustment', 'quiz', 'birthday', 'referral', 'motm', 'achievement'));
+        CHECK (type IN ('attendance', 'prediction_outcome', 'prediction_exact', 'manual_adjustment', 'quiz', 'birthday', 'referral', 'motm', 'achievement', 'gift_purchase', 'gift_refund'));
 
       CREATE TABLE IF NOT EXISTS match_rsvps (
         id SERIAL PRIMARY KEY,
@@ -568,7 +572,7 @@ async function initSchemaAndSeed(pool: Pool): Promise<void> {
         [
           uoa.rows[0]?.id ?? null,
           "Разминка перед «МЮ — Ноттингем Форест»",
-          "Ответьте на 3 быстрых вопроса о клубе и заработайте до +5 баллов в рейтинг!",
+          "Ответьте на 3 быстрых вопроса о клубе и заработайте до +5 Tifo Coins в рейтинг!",
         ]
       );
       const quizId = qRes.rows[0].id;

@@ -394,7 +394,7 @@ export async function GET() {
       `SELECT
          r.id, r.user_id, r.gift_id, r.status, r.requested_at, r.issued_at, r.note,
          u.full_name, u.phone_normalized, u.card_code,
-         g.title AS gift_title, g.image_emoji AS gift_emoji, g.points_required
+         g.title AS gift_title, g.image_emoji AS gift_emoji, COALESCE(r.charged_coins,g.points_required) AS points_required
        FROM gift_redemptions r
        JOIN users u ON u.id = r.user_id
        JOIN gifts g ON g.id = r.gift_id
