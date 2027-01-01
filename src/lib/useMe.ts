@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { MatchItem } from "@/components/MatchPredictionCard";
 
 export interface ClubItem {
@@ -39,6 +39,7 @@ export interface LedgerItem {
 export type CoinNotice = Pick<LedgerItem,"id"|"type"|"points"> & {badge:string|null};
 
 export interface MeData {
+  revision?: string;
   coinNotices?: CoinNotice[];
   visuals: Record<string,string>;
   authenticated: true;
@@ -113,19 +114,25 @@ export function useMe() {
   const [data, setData] = useState<MeData | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const request = useRef(0);
+  const revision = useRef<string | undefined>(undefined);
   const refresh = useCallback(async () => {
+    const current = ++request.current;
     try {
       const res = await fetch("/api/me", { cache: "no-store" });
+      if (current !== request.current) return;
       if (res.status === 401) {
         setData(null);
         return;
       }
       if (res.ok) {
         const json = (await res.json()) as MeData;
+        if (current !== request.current) return;
+        revision.current = json.revision;
         setData(json);
       }
     } finally {
-      setLoading(false);
+      if (current === request.current) setLoading(false);
     }
   }, []);
 
@@ -139,9 +146,15 @@ export function useMe() {
     const update = () => {
       if (!document.hidden) void refresh().catch(() => {});
     };
-    const timer = window.setInterval(update, 60000);
+    const onRevision = (event: Event) => {
+      if ((event as CustomEvent<string>).detail !== revision.current) update();
+    };
+    window.addEventListener("tifo:revision", onRevision);
+    // Safety refresh for unrelated settings and profile edits.
+    const timer = window.setInterval(update, 10 * 60000);
     document.addEventListener("visibilitychange", update);
     return () => {
+      window.removeEventListener("tifo:revision", onRevision);
       clearInterval(timer);
       document.removeEventListener("visibilitychange", update);
     };

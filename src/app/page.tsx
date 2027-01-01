@@ -13,7 +13,7 @@ import {
 import { useMe } from "@/lib/useMe";
 import { AppShell } from "@/components/AppShell";
 import { AuthGate } from "@/components/AuthGate";
-import { MatchCalendar } from "@/components/MatchCalendar";
+import { MatchCalendar, Schedule } from "@/components/MatchCalendar";
 import { MatchPredictionCard } from "@/components/MatchPredictionCard";
 
 function HomeContent() {
@@ -83,12 +83,10 @@ function HomeContent() {
         {(data.matches.length > 0 || data.clubs.length > 0) && (() => {
           const upcoming = data.matches.filter((m) => m.status !== "finished").sort((a,b) => Number(b.status === "live") - Number(a.status === "live"));
           const finished = data.matches.filter((m) => m.status === "finished").reverse();
-          const today = (date: Date) => date.toLocaleDateString("en-CA", { timeZone: "Asia/Almaty" });
-          const latest = finished[0];
-          const showResult = latest && today(new Date(latest.kickoffAt)) === today(new Date())
-            && !upcoming.some(m => m.status === "live" || today(new Date(m.kickoffAt)) === today(new Date()));
-          const tab = !finished.length ? "upcoming" : !upcoming.length ? "finished"
-            : matchTab ?? (showResult ? "finished" : "upcoming");
+          const preview = data.clubs.find(c => c.joined && c.calendarTeam && c.id === finished[0]?.clubId)
+            ?? data.clubs.find(c => c.joined && c.calendarTeam)
+            ?? data.clubs.find(c => c.calendarTeam && c.id === finished[0]?.clubId);
+          const tab = finished.length && matchTab === "finished" ? "finished" : "upcoming";
           const shown = tab === "upcoming" ? upcoming : finished;
           return (
             <section className="space-y-3">
@@ -99,7 +97,7 @@ function HomeContent() {
                 <MatchCalendar clubs={data.clubs} matches={data.matches} featured={shown[0]?.clubId}/>
               </div>
               <div className="empty:hidden">
-                {finished.length > 0 && upcoming.length > 0 ? (
+                {finished.length > 0 ? (
                   <div className="inline-flex rounded-xl bg-[#19191c] p-0.5 border border-white/10 text-[11px] font-bold">
                     <button
                       type="button"
@@ -130,6 +128,11 @@ function HomeContent() {
               </div>
 
               <div className="space-y-3">
+                {!shown.length && (preview ? (
+                  <div className="rounded-3xl bg-[#19191c] p-4">
+                    <Schedule club={preview} matches={data.matches} preview />
+                  </div>
+                ) : <p className="text-sm text-zinc-400">Новых матчей пока нет.</p>)}
                 {shown.map((m, index) => (
                   <div key={m.id}>
                   <MatchPredictionCard

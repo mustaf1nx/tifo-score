@@ -30,6 +30,8 @@ export function FanInbox() {
       if (!res.ok) throw Error();
       const messages = await res.json();
       if (current === version.current) {
+        const revision = res.headers.get("X-Member-Revision");
+        if (revision) window.dispatchEvent(new CustomEvent("tifo:revision", { detail: revision }));
         setItems(messages);
         setError("");
       }

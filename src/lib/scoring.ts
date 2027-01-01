@@ -214,7 +214,8 @@ export async function settleMatchScore(
   matchId: number,
   homeScore: number,
   awayScore: number,
-  actor = "admin"
+  actor = "admin",
+  expected?: import("./football").FixtureKey,
 ) {
   const settings = await getScoringSettings();
 
@@ -224,13 +225,23 @@ export async function settleMatchScore(
       club_id: number;
       home_team: string;
       away_team: string;
-    }>(`SELECT id, club_id, home_team, away_team FROM matches WHERE id = $1 FOR UPDATE`, [
+      status: string;
+      scored_at: Date | null;
+      kickoff_at: Date;
+      tournament: string;
+    }>(`SELECT id, club_id, home_team, away_team, status, scored_at, kickoff_at, tournament FROM matches WHERE id = $1 FOR UPDATE`, [
       matchId,
     ]);
     const match = matchRes.rows[0];
     if (!match) {
       throw new Error("Матч не найден");
     }
+
+    // A manual correction or another worker may have won the race during fetch.
+    if (expected && (match.status === "finished" || match.scored_at ||
+        match.home_team !== expected.home || match.away_team !== expected.away ||
+        match.tournament !== expected.competition ||
+        match.kickoff_at.getTime() !== new Date(expected.kickoff).getTime())) return null;
 
     await client.query(
       `UPDATE matches

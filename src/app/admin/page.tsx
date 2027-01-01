@@ -1319,6 +1319,7 @@ export default function AdminPage() {
         </div>}
         {manager && tab === "matches" && (
           <div className="space-y-4">
+            {isOwner && <ResultCheck />}
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-bold text-zinc-300">{role==="club" ? data.clubs[0]?.name : "Все матчи"}</h2>
               <button
@@ -2267,4 +2268,30 @@ export default function AdminPage() {
       </div>
     </div>
   );
+}
+
+function ResultCheck() {
+  const [lines, setLines] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  async function check() {
+    setBusy(true);
+    try {
+      const response = await fetch("/api/admin/football", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "check" }),
+      });
+      if (!response.ok) throw Error();
+      setLines((await response.json()).lines);
+    } catch {
+      setLines(["Не удалось проверить источник результатов"]);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <div className="text-sm space-y-1">
+    <button type="button" className="text-orange-400 font-bold py-2" disabled={busy} onClick={check}>
+      {busy ? "Проверяем…" : "Проверить авторасчёт без начислений"}
+    </button>
+    <div role="status">{lines.map((line,i) => <p key={i}>{line}</p>)}</div>
+  </div>;
 }

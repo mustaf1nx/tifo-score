@@ -1,3 +1,4 @@
+import { memberRevision } from "@/lib/memberRevision";
 import { calendarTeam } from "@/lib/calendar";
 import { clubVisuals } from "@/lib/rewardImages";
 import { NextResponse } from "next/server";
@@ -27,8 +28,8 @@ export async function GET() {
   const [settings, wallet, streak] = await Promise.all([
     getScoringSettings(),
     // One snapshot prevents a new credit from arriving between the SUM and the animation queue.
-    queryOne<{total:number; notices:import("@/lib/useMe").CoinNotice[]}>(
-      `SELECT COALESCE(sum(points),0)::double precision AS total,
+    queryOne<{revision:string; total:number; notices:import("@/lib/useMe").CoinNotice[]}>(
+      `SELECT ${memberRevision} AS revision, COALESCE(sum(points),0)::double precision AS total,
         COALESCE(json_agg(json_build_object('id',id,'type',type,'points',points,'badge',achievement_id)
           ORDER BY created_at, (type='achievement'), id)
           FILTER (WHERE notified_at IS NULL AND (type='achievement' OR
@@ -306,6 +307,7 @@ export async function GET() {
 
   return NextResponse.json({
     authenticated: true,
+    revision: wallet?.revision,
     user: {
       id: member.id,
       fullName: member.full_name,

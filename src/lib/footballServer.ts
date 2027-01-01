@@ -235,3 +235,75 @@ export async function getLineups(m: FixtureKey, refreshAfter?: Date): Promise<Li
   );
   return result;
 }
+
+type ResultFixture = Fixture & {
+  league: { id: number };
+  goals: { home: number | null; away: number | null };
+};
+
+function uniqueFixture(m: FixtureKey, rows: ResultFixture[]) {
+  const league = lookup(m)?.league;
+  const candidates = rows.filter(r =>
+    (!league || r.league.id === league) &&
+    team(r.teams.home.name) === team(m.home) &&
+    team(r.teams.away.name) === team(m.away) &&
+    Math.abs(Date.parse(r.fixture.date) - new Date(m.kickoff).getTime()) <= 3 * 3600000
+  );
+  return candidates.length === 1 ? candidates[0] : null;
+}
+
+export function finalScore(m: FixtureKey, rows: ResultFixture[]) {
+  const found = uniqueFixture(m, rows);
+  if (!found) return null;
+  const { fixture, goals } = found;
+  if (!["FT", "AET", "PEN"].includes(fixture.status.short)) return null;
+  // API-Football reports shootout kicks separately from match goals.
+  const home = goals?.home, away = goals?.away;
+  if (!Number.isSafeInteger(home) || !Number.isSafeInteger(away) ||
+      home == null || away == null || home < 0 || away < 0 || home > 25 || away > 25) return null;
+  return { home, away };
+}
+
+// Minutes since kickoff include half-time. Only the provider can confirm the final.
+export function resultInterval(minutes: number) {
+  if (minutes < 120) return 2;
+  if (minutes < 140) return 5;
+  if (minutes < 165) return 2;
+  if (minutes < 240) return 15;
+  return 360;
+}
+
+export async function getFinalScore(m: FixtureKey) {
+  const kickoff = new Date(m.kickoff);
+  const day = kickoff.toISOString().slice(0, 10);
+  const minutes = (Date.now() - kickoff.getTime()) / 60000;
+  if (minutes < 105) return null;
+  const interval = resultInterval(minutes);
+  // Share the feed across clubs without a delayed game slowing down another final.
+  const rows = await dailyResults(day, "results:" + interval, interval);
+  return rows && finalScore(m, rows);
+}
+
+function dailyResults(day: string, prefix: string, interval: number) {
+  return cached<ResultFixture, ResultFixture[]>(
+    prefix + ":" + day,
+    "date=" + day,
+    fixtures => fixtures.map(({ fixture, teams, league, goals }) => ({
+      fixture: { id: fixture.id, date: fixture.date, status: { short: fixture.status.short } },
+      teams, league: { id: league.id }, goals,
+    })),
+    () => interval,
+  );
+}
+
+// Owner-initiated read-only check. Its cache never feeds actual settlement.
+export async function checkFixture(m: FixtureKey, previous: boolean) {
+  const day = new Date(m.kickoff).toISOString().slice(0, 10);
+  const rows = await dailyResults(day, "preview", 10);
+  if (!rows) return "Нет данных API-Football. Проверьте ключ и лимит запросов.";
+  const found = uniqueFixture(m, rows);
+  if (!found) return "Нет однозначного совпадения. Проверьте команды, дату и турнир.";
+  const score = finalScore(m, rows);
+  if (previous && !score) return "Итог не подтверждён";
+  return score ? "Итог API-Football " + score.home + ":" + score.away : "Матч найден в API-Football";
+}

@@ -57,7 +57,9 @@ export function MatchCalendar({
     </>
   );
 }
-function Schedule({ club, matches }: { club: ClubItem; matches: MatchItem[] }) {
+export function Schedule({ club, matches, preview = false }: {
+  club: ClubItem; matches: MatchItem[]; preview?: boolean;
+}) {
   const [games, set] = useState<Game[] | null>();
   const [leagueOnly, setLeagueOnly] = useState(false);
   const [cached, setCached] = useState<string | null>(null);
@@ -82,6 +84,13 @@ function Schedule({ club, matches }: { club: ClubItem; matches: MatchItem[] }) {
       });
     return () => controller.abort();
   }, [club.id, club.calendarTeam, attempt]);
+  const next = games?.[0]?.date;
+  useEffect(() => {
+    if (!preview || !club.calendarTeam) return;
+    const delay = next ? Math.min(3600000, Math.max(1000, Date.parse(next) - Date.now())) : 300000;
+    const timer = window.setTimeout(() => retry(n => n + 1), delay);
+    return () => clearTimeout(timer);
+  }, [preview, club.calendarTeam, next, attempt]);
   const local = matches
     .filter(
       (m) =>
@@ -105,7 +114,7 @@ function Schedule({ club, matches }: { club: ClubItem; matches: MatchItem[] }) {
   return (
     <div>
       <h3 className="text-xl font-extrabold">{teams[club.calendarTeam] || club.name}</h3>
-      <p className="mt-1 text-xs text-zinc-300">Ближайшие матчи · Время Алматы</p>
+      <p className="mt-1 text-xs text-zinc-300">{preview ? "Следующий матч" : "Ближайшие матчи"} · Время Алматы</p>
       {external && games === undefined ? (
         <p className="py-6">Загружаем календарь…</p>
       ) : (
@@ -126,7 +135,7 @@ function Schedule({ club, matches }: { club: ClubItem; matches: MatchItem[] }) {
             </p>
           )}
           <ol className="mt-3 divide-y divide-white/10">
-            {list.map((g) => (
+            {(preview ? list.slice(0, 1) : list).map((g) => (
               <li key={g.id} className="flex items-center gap-3 py-3">
                 <time dateTime={g.date} className="w-[4.5rem] shrink-0 text-center text-xs text-zinc-300">
                   {day.format(new Date(g.timed ? g.date : g.date.slice(0, 10) + "T12:00:00Z"))}

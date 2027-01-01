@@ -6,11 +6,15 @@ export async function register() {
   )
     return;
   const { syncUpcoming } = await import("./lib/mvpSync");
-  const globalState = globalThis as typeof globalThis & { mvpTimer?: NodeJS.Timeout };
+  const { syncResults } = await import("./lib/resultSync");
+  const globalState = globalThis as typeof globalThis & { mvpTimer?: NodeJS.Timeout; lastResultScan?: number };
   if (globalState.mvpTimer) return;
   const tick = async () => {
     try {
-      await syncUpcoming();
+      await Promise.all([
+        syncResults().then(() => { globalState.lastResultScan = Date.now(); }).catch(() => console.warn("Result sync unavailable")),
+        syncUpcoming().catch(() => console.warn("MVP sync unavailable")),
+      ]);
     } catch {
       console.warn("MVP scheduler unavailable");
     } finally {
