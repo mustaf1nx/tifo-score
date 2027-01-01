@@ -10,6 +10,7 @@ import {
   Flame,
   Users,
 } from "lucide-react";
+import { upcomingMatches } from "@/lib/upcoming";
 import { useMe } from "@/lib/useMe";
 import { AppShell } from "@/components/AppShell";
 import { AuthGate } from "@/components/AuthGate";
@@ -81,7 +82,7 @@ function HomeContent() {
       <div className="space-y-5">
         {/* Matches & Predictions */}
         {(data.matches.length > 0 || data.clubs.length > 0) && (() => {
-          const upcoming = data.matches.filter((m) => m.status !== "finished").sort((a,b) => Number(b.status === "live") - Number(a.status === "live"));
+          const upcoming = upcomingMatches(data.matches);
           const finished = data.matches.filter((m) => m.status === "finished").reverse();
           const preview = data.clubs.find(c => c.joined && c.calendarTeam && c.id === finished[0]?.clubId)
             ?? data.clubs.find(c => c.joined && c.calendarTeam)

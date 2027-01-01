@@ -1,6 +1,7 @@
 "use client";
 
 import { Coins } from "@/components/FanUI";
+import { BrightonReport } from "@/components/BrightonReport";
 import AdminMvp from "@/components/AdminMvp";
 import { achievementDefaults, computeAchievements } from "@/lib/achievements";
 import { VenueEditor, VenueFields } from "@/components/VenueFields";
@@ -1319,7 +1320,7 @@ export default function AdminPage() {
         </div>}
         {manager && tab === "matches" && (
           <div className="space-y-4">
-            {isOwner && <ResultCheck />}
+            {isOwner && <><ResultCheck /><BrightonReport /></>}
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-bold text-zinc-300">{role==="club" ? data.clubs[0]?.name : "Все матчи"}</h2>
               <button

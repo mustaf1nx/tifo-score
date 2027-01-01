@@ -115,6 +115,20 @@ async function initSchemaAndSeed(pool: Pool): Promise<void> {
         api_key TEXT NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS match_reports (
+        match_id INTEGER PRIMARY KEY REFERENCES matches(id) ON DELETE CASCADE,
+        bot_token TEXT,
+        bot_name TEXT,
+        pairing TEXT,
+        expires_at TIMESTAMPTZ,
+        chat_id TEXT,
+        report TEXT,
+        sent_at TIMESTAMPTZ,
+        retry_at TIMESTAMPTZ,
+        warning_at TIMESTAMPTZ,
+        attempts INTEGER NOT NULL DEFAULT 0
+      );
+
       CREATE TABLE IF NOT EXISTS predictions (
         id SERIAL PRIMARY KEY,
         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
