@@ -1,4 +1,4 @@
-import { runInTransaction } from "./db";
+import { queryOne, runInTransaction } from "./db";
 import { lookup, type FixtureKey, type Lineups, type Player } from "./football";
 
 type Team = { id: number; name: string };
@@ -110,7 +110,7 @@ async function cached<R, T>(
     const apiKey = await footballKey(client);
     if (!apiKey) return saved?.payload ?? null;
     let payload: T | null = null;
-    let retry: number | null = 15;
+    let retry: number | null = key.startsWith("results:") ? missingRetry : 15;
     try {
       const res = await fetch("https://v3.football.api-sports.io/fixtures?" + url, {
         headers: { "x-apisports-key": apiKey },
@@ -280,27 +280,55 @@ export async function getFinalScore(m: FixtureKey) {
   if (minutes < 105) return null;
   const interval = resultInterval(minutes);
   // Share the feed across clubs without a delayed game slowing down another final.
-  const rows = await dailyResults(day, "results:" + interval, interval);
+  const rows = await resultRows(m, day, "results:" + interval, interval);
   return rows && finalScore(m, rows);
 }
 
-function dailyResults(day: string, prefix: string, interval: number) {
-  return cached<ResultFixture, ResultFixture[]>(
+async function resultRows(m: FixtureKey, day: string, prefix: string, interval: number) {
+  const ttl = () => interval;
+  const retry = Math.min(15, interval);
+  const rows = await cached<ResultFixture, ResultFixture[]>(
     prefix + ":" + day,
     "date=" + day,
-    fixtures => fixtures.map(({ fixture, teams, league, goals }) => ({
-      fixture: { id: fixture.id, date: fixture.date, status: { short: fixture.status.short } },
-      teams, league: { id: league.id }, goals,
-    })),
-    () => interval,
+    fixtures => fixtures.filter(r => r?.fixture?.status && r?.league && r.teams?.home?.name && r.teams?.away?.name)
+      .map(({ fixture, teams, league, goals }) => ({
+        fixture: { id: fixture.id, date: fixture.date, status: { short: fixture.status.short } },
+        teams, league: { id: league.id }, goals,
+      })),
+    ttl, true, undefined, retry,
+  );
+  if (rows?.length) return rows;
+
+  // The provider may restrict historical date queries. Reuse the fixture ID
+  // recorded by lineup sync, then validate the returned teams, league and time again.
+  const info = lookup(m);
+  if (!info) return rows;
+  const index = await queryOne<{ payload: Entry[] | null }>(
+    "SELECT payload FROM football_cache WHERE cache_key=$1", ["day:" + day],
+  );
+  const matches = index?.payload?.filter(f =>
+    f.league === info.league && team(f.home) === team(m.home) && team(f.away) === team(m.away) &&
+    Math.abs(Date.parse(f.date) - new Date(m.kickoff).getTime()) <= 3 * 3600000,
+  );
+  if (matches?.length !== 1 || !Number.isSafeInteger(matches[0].id)) return rows;
+  const id = matches[0].id;
+  return cached<ResultFixture, ResultFixture[]>(
+    prefix + ":fixture:" + id, "id=" + id,
+    list => list.length === 1 && list[0].fixture.id === id
+      ? list.map(({ fixture, league, teams, goals }) => ({ fixture, league, teams, goals }))
+      : null,
+    ttl, true, undefined, retry,
   );
 }
 
 // Owner-initiated read-only check. Its cache never feeds actual settlement.
 export async function checkFixture(m: FixtureKey, previous: boolean) {
   const day = new Date(m.kickoff).toISOString().slice(0, 10);
-  const rows = await dailyResults(day, "preview", 10);
-  if (!rows) return "Нет данных API-Football. Проверьте ключ и лимит запросов.";
+  const rows = await resultRows(m, day, "preview", 10);
+  if (!rows) {
+    const blocked = await queryOne("SELECT 1 FROM football_cache WHERE cache_key=$1 AND retry_at-fetched_at > interval '23 hours'", ["preview:" + day]);
+    return blocked ? "Тариф API-Football ограничивает запрос по этой дате" : "Нет данных API-Football. Проверьте ключ и лимит запросов.";
+  }
   const found = uniqueFixture(m, rows);
   if (!found) return "Нет однозначного совпадения. Проверьте команды, дату и турнир.";
   const score = finalScore(m, rows);
